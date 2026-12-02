@@ -67,6 +67,8 @@ export interface Route {
   task: TaskName
   provider: Provider
   model: string
+  /** the model the task names itself (empty: the provider's default, which the Gemini CLI picks on its own) */
+  explicitModel: string
   effort: Effort | null
 }
 
@@ -75,7 +77,7 @@ export function routeFor(kind: LlmKind | 'chat', s: Pick<Settings, 'tasks'>, req
   const t = normalizeTask(s.tasks?.[task], task)
   const effort = t.effort === 'auto' ? (requested ?? null) : t.effort
   const model = t.model.trim() || (t.provider === 'gemini' ? GEMINI_DEFAULT_MODEL : '')
-  return { task, provider: t.provider, model, effort: effort ? clampEffort(t.provider, effort, model) : null }
+  return { task, provider: t.provider, model, explicitModel: t.model.trim(), effort: effort ? clampEffort(t.provider, effort, model) : null }
 }
 
 /** The nearest effort the provider (and, on Gemini, the model) supports. */

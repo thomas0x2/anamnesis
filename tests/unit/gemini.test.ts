@@ -32,13 +32,13 @@ describe('models per task', () => {
     expect(taskOf('step')).toBe('tutor')
     expect(taskOf('chat')).toBe('tutor')
     const s = { tasks: { ...DEFAULT_SETTINGS.tasks, map: { provider: 'gemini' as const, model: '', effort: 'max' as const } } }
-    expect(routeFor('map', s)).toEqual({ task: 'map', provider: 'gemini', model: 'gemini-4-hydrogen', effort: 'xhigh' })
+    expect(routeFor('map', s)).toEqual({ task: 'map', provider: 'gemini', model: 'gemini-4-hydrogen', explicitModel: '', effort: 'xhigh' })
     const argon = { tasks: { ...s.tasks, map: { ...s.tasks.map, model: 'gemini-4-argon' } } }
     expect(routeFor('map', argon).effort).toBe('high')
     // grading on auto keeps what the app asks for
     expect(routeFor('work', s, 'high').effort).toBe('high')
     expect(routeFor('grade', s, 'low').effort).toBe('low')
-    expect(routeFor('step', s, 'low')).toEqual({ task: 'tutor', provider: 'claude', model: '', effort: 'medium' })
+    expect(routeFor('step', s, 'low')).toEqual({ task: 'tutor', provider: 'claude', model: '', explicitModel: '', effort: 'medium' })
   })
 
   it('carries older settings over once', () => {

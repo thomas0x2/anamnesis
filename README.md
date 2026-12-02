@@ -68,7 +68,7 @@ To add another course: course menu (next to the logo) → **New course…**, fil
 
 To build a standalone app: `npm run dist:mac`, then open `dist/mac-arm64/Anamnesis.app` (or `dist/mac/` on Intel). Drag it to Applications if you like.
 
-No Claude yet? Choose **Use the demo tutor** in the welcome tour or in Settings. It runs a scripted tutor that shows every card type and screen, with generic content.
+**OpenAI, per task.** Settings → Tutor can also run a task on OpenAI with your own API key from the [OpenAI dashboard](https://platform.openai.com/api-keys). Without a model name it uses GPT-6.1 Terra; the Cost row adds OpenAI calls at list prices.
 
 ## Settings worth knowing
 

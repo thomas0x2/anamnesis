@@ -68,6 +68,8 @@ export async function loadSettings(store: JsonStore): Promise<Settings> {
   const s = migrateSettings(await store.read<Record<string, unknown>>('settings')) as DeepPartial<Settings> | null
   const merged = deepMerge(DEFAULT_SETTINGS, s ?? {})
   for (const t of TASKS) merged.tasks[t.id] = normalizeTask(merged.tasks[t.id], t.id)
+  // the demo tutor is no longer offered in the app: a saved choice of it falls back to the real models
+  if (merged.provider === 'demo') merged.provider = 'claude-cli'
   return merged
 }
 

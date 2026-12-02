@@ -61,16 +61,41 @@ const GL_CLIENT = String.raw`async function (op) {
   const soft = (p, raw) => api(p, raw).catch((e) => { if (e.signedOut) throw e; return null })
   const enc = encodeURIComponent
   const README = /^readme(\.(md|markdown|txt|rst))?$/i
+  const raw = (pid, ref, path) => soft('/projects/' + pid + '/repository/files/' + enc(path) + '/raw?ref=' + enc(ref), true)
+  const isNotebook = (x) => x.type === 'blob' && /\.ipynb$/i.test(x.name) && !/(solution|l[oö]sung|loesung|checkpoint)/i.test(x.path || x.name)
+  const notebookOf = async (pid, ref, nb) => {
+    const t = nb ? await raw(pid, ref, nb.path) : null
+    return typeof t === 'string' && t.length < 5000000 ? t : null
+  }
+  // what the statement can be made of when a folder has no README or notebook: the names of its files and the
+  // start of its text and source files (task descriptions often sit in a header comment or a skeleton file)
+  const TEXT = /\.(md|markdown|txt|rst|tex)$/i
+  const SKIP = /(^|\/)(\.|node_modules\/|build\/|vendor\/|tests?\/|solutions?\/)/i
+  const filesStatement = async (pid, ref, files) => {
+    const src = files.filter((x) => !SKIP.test(x.path) && (TEXT.test(x.name) || op.exts.includes((x.name.split('.').pop() || '').toLowerCase())) && !/\.(json|csv|ya?ml)$/i.test(x.name))
+    const rank = (x) => (TEXT.test(x.name) ? 0 : /\.(h|hpp)$/i.test(x.name) ? 1 : 2) * 100 + x.path.split('/').length
+    const pick = src.sort((a, b) => rank(a) - rank(b)).slice(0, 4)
+    const parts = ['(No README in this folder. Its files: ' + files.slice(0, 80).map((x) => x.path).join(', ') + ')']
+    for (const f of pick) {
+      const t = await raw(pid, ref, f.path)
+      if (typeof t === 'string' && t.trim()) parts.push('--- ' + f.path + ' ---\n' + t.slice(0, 2500))
+    }
+    return parts.join('\n\n')
+  }
   const readmeOf = async (pid, ref, dir) => {
     const tree = (await soft('/projects/' + pid + '/repository/tree?per_page=100&ref=' + enc(ref) + (dir ? '&path=' + enc(dir) : ''))) || []
-    const f = tree.find((x) => x.type === 'blob' && README.test(x.name))
-    if (!f) {
-      // no README: a Jupyter notebook is the exercise
-      const nb = tree.find((x) => x.type === 'blob' && /\.ipynb$/i.test(x.name) && !/(solution|l[oö]sung|loesung|checkpoint)/i.test(x.name))
-      const t = nb ? await soft('/projects/' + pid + '/repository/files/' + enc(nb.path) + '/raw?ref=' + enc(ref), true) : null
-      return { readme: null, notebook: typeof t === 'string' && t.length < 5000000 ? t : null, tree }
+    let f = tree.find((x) => x.type === 'blob' && README.test(x.name))
+    let nb = f ? null : tree.find(isNotebook)
+    if (!f && !nb) {
+      // nothing at the top: look deeper (a README or notebook in a subfolder), else describe the files
+      const all = ((await soft('/projects/' + pid + '/repository/tree?recursive=true&per_page=100&ref=' + enc(ref) + (dir ? '&path=' + enc(dir) : ''))) || []).filter((x) => x.type === 'blob')
+      const depth = (x) => x.path.split('/').length
+      f = all.filter((x) => README.test(x.name) && !SKIP.test(x.path)).sort((a, b) => depth(a) - depth(b))[0]
+      nb = f ? null : all.filter(isNotebook).sort((a, b) => depth(a) - depth(b))[0]
+      if (!f && !nb) return { readme: all.length ? await filesStatement(pid, ref, all) : null, notebook: null, tree }
     }
-    const t = await soft('/projects/' + pid + '/repository/files/' + enc(f.path) + '/raw?ref=' + enc(ref), true)
+    if (!f) return { readme: null, notebook: await notebookOf(pid, ref, nb), tree }
+    const t = await raw(pid, ref, f.path)
     return { readme: typeof t === 'string' ? t.slice(0, 30000) : null, tree }
   }
   const mineIn = async (pid, ref, dir, me) => {

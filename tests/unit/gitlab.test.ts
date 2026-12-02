@@ -116,6 +116,30 @@ describe('the in-page GitLab client', () => {
     expect(code.ok && code.data).toEqual([{ path: 'lab2/main.c', content: 'int main() {}' }])
   })
 
+  it('builds a statement for a folder without a README at its top', async () => {
+    installApi({
+      '/user': () => me,
+      '/projects/42': () => ({ id: 42, default_branch: 'main', name: 'tbo', web_url: `${origin}/spca/students/tbo` }),
+      '/projects/42/repository/tree': (u) => {
+        const path = u.searchParams.get('path')
+        if (!u.searchParams.get('recursive')) return path ? [] : [{ type: 'tree', name: 'assignment5', path: 'assignment5' }, { type: 'tree', name: 'assignment7', path: 'assignment7' }]
+        return path === 'assignment5'
+          ? [{ type: 'blob', name: 'README.md', path: 'assignment5/handout/README.md' }, { type: 'blob', name: 'cache.c', path: 'assignment5/cache.c' }]
+          : [{ type: 'blob', name: 'malloc.h', path: 'assignment7/malloc.h' }, { type: 'blob', name: 'test.c', path: 'assignment7/tests/test.c' }, { type: 'blob', name: 'handout.pdf', path: 'assignment7/handout.pdf' }]
+      },
+      '/projects/42/repository/files/assignment5/handout/README.md/raw': () => '# Cache simulator',
+      '/projects/42/repository/files/assignment7/malloc.h/raw': () => '/* Implement an explicit free list allocator */',
+      '/projects/42/repository/commits': () => [],
+      '/projects/42/pipelines': () => []
+    })
+    const sync = await run({ op: 'sync', origin, kind: 'project', id: 42 })
+    const ex = normalizeExercises(sync.ok ? sync.data : null)
+    expect(ex[0].readme).toBe('# Cache simulator')
+    expect(ex[1].readme).toContain('assignment7/handout.pdf')
+    expect(ex[1].readme).toContain('explicit free list allocator')
+    expect(ex[1].readme).not.toContain('--- assignment7/tests/test.c')
+  })
+
   it('syncs a group as one exercise per repository', async () => {
     installApi({
       '/user': () => me,

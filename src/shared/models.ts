@@ -17,7 +17,8 @@ export function taskOf(kind: LlmKind | 'chat'): TaskName {
 
 export const PROVIDERS: { id: Provider; label: string }[] = [
   { id: 'claude', label: 'Claude' },
-  { id: 'gemini', label: 'Gemini' }
+  { id: 'gemini', label: 'Gemini' },
+  { id: 'openai', label: 'OpenAI' }
 ]
 
 /** Effort levels each provider understands (on Gemini, Extra is only for models that have an xhigh level). */
@@ -34,6 +35,13 @@ export const EFFORTS: Record<Provider, { id: Effort; label: string }[]> = {
     { id: 'medium', label: 'Medium' },
     { id: 'high', label: 'High' },
     { id: 'xhigh', label: 'Extra' }
+  ],
+  openai: [
+    { id: 'low', label: 'Low' },
+    { id: 'medium', label: 'Medium' },
+    { id: 'high', label: 'High' },
+    { id: 'xhigh', label: 'Extra' },
+    { id: 'max', label: 'Max' }
   ]
 }
 
@@ -51,7 +59,42 @@ export const MODEL_SUGGESTIONS: Record<Provider, { id: string; label: string }[]
     { id: 'gemini-4-argon', label: 'Gemini 4 Argon (efficient reasoning)' },
     { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (previous generation)' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (cheapest)' }
+  ],
+  openai: [
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra (fast, low cost)' },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (stronger, mid price)' },
+    { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra (most capable, expensive)' },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna (cheapest)' }
   ]
+}
+
+/** The OpenAI model used when a task names none. */
+export const OPENAI_DEFAULT_MODEL = 'gpt-6.1-terra'
+
+/** OpenAI list prices in USD per million tokens (input, cached input, output), for the Cost row. */
+export const OPENAI_PRICES: Record<string, [number, number, number]> = {
+  'gpt-6.2-astra': [8, 0.4, 40],
+  'gpt-6.2-sol': [2, 0.1, 10],
+  'gpt-6.1-sol': [2, 0.1, 10],
+  'gpt-6.1-terra': [0.5, 0.05, 2.5],
+  'gpt-6-astra': [10, 1, 50],
+  'gpt-6-luna': [0.05, 0.005, 0.25]
+}
+
+/** What a call cost at list prices (null for a model without a known price or without token counts). */
+export function openaiCost(model: string, u: { promptTokens: number | null; cachedTokens: number | null; outputTokens: number | null }): number | null {
+  const key = Object.keys(OPENAI_PRICES)
+    .sort((a, b) => b.length - a.length)
+    .find((k) => model === k || model.startsWith(`${k}-`))
+  if (!key || u.promptTokens === null || u.outputTokens === null) return null
+  const [inp, cached, out] = OPENAI_PRICES[key]
+  const c = Math.min(u.cachedTokens ?? 0, u.promptTokens)
+  return ((u.promptTokens - c) * inp + c * cached + u.outputTokens * out) / 1e6
+}
+
+/** Keep the text models in an OpenAI model list (no images, speech, embeddings, moderation or realtime). */
+export function textOpenAIModels(ids: string[]): string[] {
+  return [...new Set(ids)].filter((id) => /^(gpt-|o\d)/.test(id) && !/(image|audio|realtime|transcribe|tts|search|embedding|moderation|instruct|-live)/.test(id)).sort()
 }
 
 /** The Gemini model used when a task names none (Google's general-purpose Gemini 4 model, with a free tier). */
@@ -76,7 +119,7 @@ export function routeFor(kind: LlmKind | 'chat', s: Pick<Settings, 'tasks'>, req
   const task = taskOf(kind)
   const t = normalizeTask(s.tasks?.[task], task)
   const effort = t.effort === 'auto' ? (requested ?? null) : t.effort
-  const model = t.model.trim() || (t.provider === 'gemini' ? GEMINI_DEFAULT_MODEL : '')
+  const model = t.model.trim() || (t.provider === 'gemini' ? GEMINI_DEFAULT_MODEL : t.provider === 'openai' ? OPENAI_DEFAULT_MODEL : '')
   return { task, provider: t.provider, model, explicitModel: t.model.trim(), effort: effort ? clampEffort(t.provider, effort, model) : null }
 }
 
@@ -92,7 +135,7 @@ export function normalizeTask(raw: unknown, task: TaskName): TaskModel {
   const d = DEFAULT_SETTINGS.tasks[task]
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<TaskModel>
   return {
-    provider: r.provider === 'gemini' ? 'gemini' : r.provider === 'claude' ? 'claude' : d.provider,
+    provider: r.provider === 'gemini' || r.provider === 'openai' || r.provider === 'claude' ? r.provider : d.provider,
     model: typeof r.model === 'string' ? r.model.trim().slice(0, 120) : d.model,
     effort: EFFORT_IDS.includes(r.effort as Effort) ? (r.effort as Effort | 'auto') : d.effort
   }
@@ -143,6 +186,11 @@ export function textGeminiModels(list: { name?: string; supportedGenerationMetho
  * Loose sanity check for a Google AI Studio key: Google has more than one key format, so this only
  * refuses what cannot be a key (too short, spaces inside); Test the connection proves it works.
  */
+/** OpenAI keys start with sk- (sk-proj-, sk-svcacct- and older plain sk-). */
+export function looksLikeOpenAIKey(key: string): boolean {
+  return /^sk-[\w-]{20,300}$/.test(key.trim())
+}
+
 export function looksLikeGoogleKey(key: string): boolean {
   return /^[\x21-\x7e]{20,512}$/.test(key.trim())
 }

@@ -28,7 +28,7 @@ const fake = process.env.ANAMNESIS_FAKE === '1'
 let platformUrl: string | null = null
 const store = new JsonStore(dataDir)
 // the browser dev server has no keychain: API keys come from its own environment
-const providers = new Providers({ dataDir: () => dataDir, key: (p) => (p === 'google' ? process.env.GEMINI_API_KEY : process.env.ANTHROPIC_API_KEY) || null })
+const providers = new Providers({ dataDir: () => dataDir, key: (p) => (p === 'google' ? process.env.GEMINI_API_KEY : p === 'openai' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY) || null })
 const fakeAgents = new FakeAgentHost(120)
 /** which host runs each chat (the provider can change between chats) */
 const fakeChats = new Set<string>()

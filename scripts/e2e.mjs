@@ -756,6 +756,18 @@ async function flow(page) {
   // Gemini thinking stops at high
   if (await page.getByRole('group', { name: 'Course maps: effort' }).getByRole('button', { name: 'Max' }).count()) throw new Error('Gemini offers a Max effort')
   await page.waitForFunction(() => document.querySelector('[aria-label="Course maps: model"]')?.value === 'gemini-3.5-flash-lite')
+  // OpenAI: its own key row, Terra as the default model, efforts up to Max
+  await mapProvider.getByRole('button', { name: 'OpenAI' }).click()
+  if (electronMode) await page.getByRole('textbox', { name: 'OpenAI API key' }).waitFor()
+  else await page.getByText('OPENAI_API_KEY').waitFor()
+  await page.waitForFunction(() => document.querySelector('[aria-label="Course maps: model"]')?.placeholder === 'gpt-6.1-terra (default)')
+  await page.getByRole('group', { name: 'Course maps: effort' }).getByRole('button', { name: 'Max' }).waitFor()
+  if (electronMode) {
+    await page.getByRole('textbox', { name: 'OpenAI API key' }).fill('not-a-key')
+    await page.getByRole('button', { name: 'Save the OpenAI API key' }).click()
+    await page.getByText(/does not look like an OpenAI API key|No encrypted storage/).first().waitFor()
+  }
+  step('OpenAI: a task can run on OpenAI with its own API key (Terra by default)')
   await mapProvider.getByRole('button', { name: 'Claude' }).click()
   await page.getByRole('row', { name: 'Google AI API key' }).or(page.getByText('Google AI API key', { exact: true })).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {
     throw new Error('the Google key row stays without a Gemini task')

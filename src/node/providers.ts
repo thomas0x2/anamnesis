@@ -1,10 +1,10 @@
 // Sends each model call to the provider its task is set to (Settings → Models): Claude through the
-// Claude Code CLI, or Gemini through the Gemini CLI (Google sign-in) or the Gemini API (API key).
+// Claude Code CLI, Gemini through the Gemini API (API key) or the Gemini CLI, or OpenAI's API.
 // Used by the desktop app and the browser dev server.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/agentTypes'
-import { GEMINI_DEFAULT_MODEL, MODEL_SUGGESTIONS, routeFor, type Route } from '../shared/models'
+import { GEMINI_DEFAULT_MODEL, MODEL_SUGGESTIONS, OPENAI_DEFAULT_MODEL, routeFor, type Route } from '../shared/models'
 import type { KeyProvider, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult, Provider, Settings } from '../shared/types'
 import { AgentHost } from './agent'
 import { cancelClaude, runClaude, testClaude, type CliConfig } from './claudeCli'
@@ -13,6 +13,8 @@ import type { CloudSttRequest } from '../shared/stt'
 import { GeminiAgentHost } from './geminiAgent'
 import { cancelGeminiCli, listGeminiCliModels, runGeminiCli, testGeminiCli, transcribeGeminiCli, type GeminiCliConfig } from './geminiCli'
 import { GeminiCliAgentHost } from './geminiCliAgent'
+import { cancelOpenAI, listOpenAIModels, runOpenAI, testOpenAI, type OpenAIConfig } from './openai'
+import { OpenAIAgentHost } from './openaiAgent'
 import { timingLog, type TimingLog } from './timing'
 
 export interface ProviderDeps {
@@ -24,12 +26,13 @@ export interface ProviderDeps {
   timing?: TimingLog
 }
 
-type Host = AgentHost | GeminiAgentHost | GeminiCliAgentHost
+type Host = AgentHost | GeminiAgentHost | GeminiCliAgentHost | OpenAIAgentHost
 
 export class Providers {
   readonly claudeAgents = new AgentHost()
   readonly geminiAgents = new GeminiAgentHost()
   readonly geminiCliAgents = new GeminiCliAgentHost()
+  readonly openaiAgents = new OpenAIAgentHost()
   private hostOf = new Map<string, Host>()
   private readonly timing: TimingLog
 
@@ -54,6 +57,10 @@ export class Providers {
 
   geminiConfig(s: Settings, route: Route): GeminiConfig {
     return { apiKey: this.deps.key('google'), model: route.model, effort: route.effort, timeoutSec: s.cli.timeoutSec, fetch: this.deps.fetch }
+  }
+
+  openaiConfig(s: Settings, route: Route): OpenAIConfig {
+    return { apiKey: this.deps.key('openai'), model: route.model || OPENAI_DEFAULT_MODEL, effort: route.effort, timeoutSec: s.cli.timeoutSec, fetch: this.deps.fetch }
   }
 
   /** Gemini through the CLI: an empty model means the CLI's own default. */
@@ -84,23 +91,26 @@ export class Providers {
       onEvent(e)
     }
     const out =
-      route.provider === 'gemini'
+      route.provider === 'openai'
+        ? await runOpenAI(r, this.openaiConfig(s, route), watch)
+        : route.provider === 'gemini'
         ? this.viaCli(s)
           ? await runGeminiCli({ ...r, model: route.explicitModel || null }, this.geminiCliConfig(s, route), watch)
           : await runGemini(r, this.geminiConfig(s, route), watch)
         : await runClaude(r, this.cliConfig(s, route), watch)
     if (req.kind !== 'test')
-      this.timing({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, firstMs: firstAt === null ? null : firstAt - started, totalMs: Date.now() - started, ok: out.ok })
+      this.timing({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, firstMs: firstAt === null ? null : firstAt - started, totalMs: Date.now() - started, ...(out.usage ?? {}), ok: out.ok })
     return { ...out, route }
   }
 
   cancel(id: string): void {
-    if (!cancelGemini(id) && !cancelGeminiCli(id)) cancelClaude(id)
+    if (!cancelGemini(id) && !cancelGeminiCli(id) && !cancelOpenAI(id)) cancelClaude(id)
   }
 
   /** Test the provider the tutor runs on. */
   test(s: Settings): Promise<LlmTestResult> {
     const route = routeFor('step', s)
+    if (route.provider === 'openai') return testOpenAI(this.openaiConfig(s, route))
     if (route.provider === 'gemini') return this.viaCli(s) ? testGeminiCli(this.geminiCliConfig(s, route)) : testGemini(this.geminiConfig(s, route))
     return testClaude(this.cliConfig(s, route))
   }
@@ -114,12 +124,17 @@ export class Providers {
   }
 
   async listModels(p: Provider, s?: Settings): Promise<string[]> {
+    if (p === 'openai') return listOpenAIModels(this.deps.key('openai'), this.deps.fetch)
     if (p === 'gemini') return s && this.viaCli(s) ? listGeminiCliModels(this.geminiCliConfig(s, null)) : listGeminiModels(this.deps.key('google'), this.deps.fetch)
     return MODEL_SUGGESTIONS.claude.map((m) => m.id)
   }
 
   private get historyDir(): string {
     return join(this.deps.dataDir(), 'gemini-chats')
+  }
+
+  private get openaiHistoryDir(): string {
+    return join(this.deps.dataDir(), 'openai-chats')
   }
 
   async agentStart(req: AgentStartRequest, s: Settings, emit: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind }> {
@@ -130,12 +145,18 @@ export class Providers {
       this.hostOf.set(req.chatId, this.geminiCliAgents)
       return this.geminiCliAgents.start({ ...r, model: route.explicitModel || undefined }, this.geminiCliConfig(s, route), emit)
     }
+    if (route.provider === 'openai') {
+      this.hostOf.set(req.chatId, this.openaiAgents)
+      const c = this.openaiConfig(s, route)
+      return this.openaiAgents.start({ ...r, model: c.model }, { ...c, historyDir: this.openaiHistoryDir, timing: this.timing }, emit)
+    }
     if (route.provider === 'gemini') {
       this.hostOf.set(req.chatId, this.geminiAgents)
       return this.geminiAgents.start(r, { apiKey: this.deps.key('google'), model: route.model, effort: route.effort, historyDir: this.historyDir, fetch: this.deps.fetch, timing: this.timing }, emit)
     }
-    // a chat that ran on Gemini has no Claude Code session to resume: start a fresh one with the same id
-    const fromGemini = !!req.resume && existsSync(join(this.historyDir, `${req.resume.replace(/[^\w-]/g, '_').slice(0, 80)}.json`))
+    // a chat that ran on Gemini or OpenAI has no Claude Code session to resume: start a fresh one with the same id
+    const file = req.resume ? `${req.resume.replace(/[^\w-]/g, '_').slice(0, 80)}.json` : ''
+    const fromGemini = !!req.resume && (existsSync(join(this.historyDir, file)) || existsSync(join(this.openaiHistoryDir, file)))
     this.hostOf.set(req.chatId, this.claudeAgents)
     return this.claudeAgents.start(fromGemini ? { ...r, resume: null } : r, this.cliConfig(s, route), emit)
   }
@@ -157,5 +178,6 @@ export class Providers {
     this.claudeAgents.stopAll()
     this.geminiAgents.stopAll()
     this.geminiCliAgents.stopAll()
+    this.openaiAgents.stopAll()
   }
 }

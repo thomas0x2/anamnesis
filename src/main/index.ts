@@ -8,7 +8,7 @@ import { Providers } from '../node/providers'
 import { JsonStore, loadSettings, saveSettings } from '../node/store'
 import { fileInfo, readMaterial, readNotebook, resolveWorkFiles, saveWork, scanPdfs } from '../node/files'
 import type { DeepPartial, KeyProvider, LlmRequest, Provider, Settings } from '../shared/types'
-import { looksLikeGoogleKey, routeFor } from '../shared/models'
+import { looksLikeGoogleKey, looksLikeOpenAIKey, routeFor } from '../shared/models'
 import { addUsage, looksLikeApiKey, normalizeUsage } from '../shared/usage'
 import type { CloudSttRequest } from '../shared/stt'
 import { ApiKeyVault } from './apiKey'
@@ -51,16 +51,17 @@ const SKETCH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'u
 
 const vaults: Record<KeyProvider, ApiKeyVault> = {
   anthropic: new ApiKeyVault(dataDir, 'anthropic-api-key', looksLikeApiKey, 'That does not look like an Anthropic API key (it starts with sk-ant-).'),
-  google: new ApiKeyVault(dataDir, 'google-api-key', looksLikeGoogleKey, 'That does not look like a Google AI Studio API key.')
+  google: new ApiKeyVault(dataDir, 'google-api-key', looksLikeGoogleKey, 'That does not look like a Google AI Studio API key.'),
+  openai: new ApiKeyVault(dataDir, 'openai-api-key', looksLikeOpenAIKey, 'That does not look like an OpenAI API key (it starts with sk-).')
 }
-const keyProvider = (p: unknown): KeyProvider => (p === 'google' ? 'google' : 'anthropic')
+const keyProvider = (p: unknown): KeyProvider => (p === 'google' || p === 'openai' ? p : 'anthropic')
 const providers = new Providers({ dataDir, key: (p) => vaults[p].get() })
 
 // what the calls cost, per day (see src/shared/usage.ts); writes are chained so none is lost
 let usageChain: Promise<void> = Promise.resolve()
 function recordUsage(kind: string, usd: number | null | undefined, s: Settings, provider: Provider): void {
   if (process.env.ANAMNESIS_FAKE === '1' || s.provider === 'demo') return
-  const auth = provider === 'gemini' || s.cli.auth === 'api-key' ? 'api-key' : 'subscription'
+  const auth = provider !== 'claude' || s.cli.auth === 'api-key' ? 'api-key' : 'subscription'
   usageChain = usageChain
     .then(async () => store.write('usage', addUsage(normalizeUsage(await store.read('usage')), { at: new Date(), kind, usd, auth })))
     .catch(() => {})
@@ -182,7 +183,7 @@ function registerIpc(): void {
     if (out.ok) recordUsage('stt', null, settings, 'gemini')
     return out
   })
-  ipcMain.handle('models:list', async (_e, p: unknown) => providers.listModels(p === 'gemini' ? 'gemini' : 'claude', await loadSettings(store)))
+  ipcMain.handle('models:list', async (_e, p: unknown) => providers.listModels(p === 'gemini' || p === 'openai' ? p : 'claude', await loadSettings(store)))
   ipcMain.handle('llm:cancel', (_e, id: string) => providers.cancel(id))
   ipcMain.handle('llm:test', async () => providers.test(await loadSettings(store)))
   ipcMain.handle('store:read', (_e, name: string) => store.read(name))

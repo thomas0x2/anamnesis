@@ -692,9 +692,9 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type ClaudeAuth = 'subscription' | 'api-key'
 export type GeminiAccess = 'cli' | 'api-key'
 
-/** Who runs a model call: Claude (through the Claude Code CLI) or Google Gemini (through the Gemini API). */
-export type Provider = 'claude' | 'gemini'
-export type KeyProvider = 'anthropic' | 'google'
+/** Who runs a model call: Claude (through the Claude Code CLI), Google Gemini or OpenAI (through their APIs). */
+export type Provider = 'claude' | 'gemini' | 'openai'
+export type KeyProvider = 'anthropic' | 'google' | 'openai'
 
 /** The kinds of work that can each use their own model: tutoring (steps and chat), building course maps, grading. */
 export type TaskName = 'tutor' | 'map' | 'grading'
@@ -828,6 +828,8 @@ export interface LlmResult {
   model?: string | null
   durationMs?: number
   costUsd?: number | null
+  /** token counts, where the provider reports them (for the timing log) */
+  usage?: { promptTokens: number | null; cachedTokens: number | null; outputTokens: number | null }
 }
 
 export interface LlmTestResult {

@@ -567,8 +567,6 @@ async function flow(page) {
   const welcome = page.getByRole('dialog', { name: 'Welcome' })
   await welcome.waitFor({ timeout: 90_000 })
   await welcome.getByRole('button', { name: /Next/ }).click()
-  await welcome.getByRole('button', { name: 'Use the demo tutor' }).click()
-  await welcome.getByRole('button', { name: 'Using the demo tutor' }).waitFor()
   await welcome.getByRole('button', { name: /Next/ }).click()
   await welcome.getByRole('button', { name: 'Skip' }).click()
   await welcome.locator('.check-item input').first().check()
@@ -713,7 +711,6 @@ async function flow(page) {
   await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
   step('Settings screen renders')
   // paying with API credits instead of the subscription (the scripted tutor still answers: ANAMNESIS_FAKE)
-  await page.getByRole('button', { name: 'Claude or Gemini', exact: true }).click()
   await page.getByRole('button', { name: 'API credits' }).click()
   if (electronMode) {
     const keyBox = page.getByRole('textbox', { name: 'Anthropic API key' })
@@ -772,7 +769,6 @@ async function flow(page) {
   await page.getByRole('row', { name: 'Google AI API key' }).or(page.getByText('Google AI API key', { exact: true })).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {
     throw new Error('the Google key row stays without a Gemini task')
   })
-  await page.getByRole('button', { name: 'Demo tutor', exact: true }).click()
   step('a model per task: switching course maps to Gemini asks for a Google key, effort levels follow the provider')
   if (!electronMode) await coursesFlow(page)
   else {
@@ -792,7 +788,7 @@ try {
     step('launching the built desktop app')
     const args = [join(root, 'out/main/index.js')]
     if (process.platform === 'linux' && process.getuid?.() === 0) args.push('--no-sandbox')
-    const app = await playwright._electron.launch({ executablePath: require('electron'), args, env: { ...process.env, ANAMNESIS_DATA_DIR: dataDir } })
+    const app = await playwright._electron.launch({ executablePath: require('electron'), args, env: { ...process.env, ANAMNESIS_DATA_DIR: dataDir, ANAMNESIS_FAKE: '1' } })
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1380, height: 900 }).catch(() => {})
     await flow(page)

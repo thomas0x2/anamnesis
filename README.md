@@ -68,8 +68,6 @@ To add another course: course menu (next to the logo) → **New course…**, fil
 
 To build a standalone app: `npm run dist:mac`, then open `dist/mac-arm64/Anamnesis.app` (or `dist/mac/` on Intel). Drag it to Applications if you like.
 
-No Claude yet? Choose **Use the demo tutor** in the welcome tour or in Settings. It runs a scripted tutor that shows every card type and screen, with generic content.
-
 ## Settings worth knowing
 
 * **Model and effort.** By default the CLI uses your Claude Code default model. Settings → Tutor lets you name a model, a fallback model, and the effort level (higher is slower but more careful).

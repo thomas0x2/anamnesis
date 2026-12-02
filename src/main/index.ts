@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join, normalize, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FakeAgentHost } from '../shared/fakeAgent'
+import { fakeGenerate } from '../shared/fakeTutor'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/agentTypes'
 import { Providers } from '../node/providers'
 import { JsonStore, loadSettings, saveSettings } from '../node/store'
@@ -14,6 +15,9 @@ import type { CloudSttRequest } from '../shared/stt'
 import { ApiKeyVault } from './apiKey'
 import { checkCeOp, fakeCodeExpert } from '../shared/codeExpert'
 import { checkGlOp, fakeGitLab } from '../shared/gitlab'
+
+/** the scripted tutor instead of any model (end-to-end tests) */
+const FAKE = process.env.ANAMNESIS_FAKE === '1'
 import { capturePlatform, openPlatform, platformStatus, runCodeExpert, runGitLab, signOutPlatforms } from './platform'
 
 if (process.env.ANAMNESIS_DATA_DIR) app.setPath('userData', resolve(process.env.ANAMNESIS_DATA_DIR))
@@ -60,7 +64,7 @@ const providers = new Providers({ dataDir, key: (p) => vaults[p].get() })
 // what the calls cost, per day (see src/shared/usage.ts); writes are chained so none is lost
 let usageChain: Promise<void> = Promise.resolve()
 function recordUsage(kind: string, usd: number | null | undefined, s: Settings, provider: Provider): void {
-  if (process.env.ANAMNESIS_FAKE === '1' || s.provider === 'demo') return
+  if (FAKE) return
   const auth = provider !== 'claude' || s.cli.auth === 'api-key' ? 'api-key' : 'subscription'
   usageChain = usageChain
     .then(async () => store.write('usage', addUsage(normalizeUsage(await store.read('usage')), { at: new Date(), kind, usd, auth })))
@@ -146,7 +150,7 @@ app.on('will-quit', () => providers.stopAll())
 function registerIpc(): void {
   ipcMain.handle('agent:start', async (event, req: AgentStartRequest) => {
     const settings = await loadSettings(store)
-    const fake = settings.provider === 'demo' || process.env.ANAMNESIS_FAKE === '1'
+    const fake = FAKE
     providers.agentStop(req.chatId)
     fakeAgents.stop(req.chatId)
     if (fake) fakeChats.add(req.chatId)
@@ -166,6 +170,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('agent:stop', (_e, chatId: string) => (fakeChats.has(chatId) ? fakeAgents.stop(chatId) : providers.agentStop(chatId)))
   ipcMain.handle('llm:generate', async (event, req: LlmRequest) => {
+    if (FAKE) return fakeGenerate(req, (e) => !event.sender.isDestroyed() && event.sender.send('llm:event', e), 120)
     const settings = await loadSettings(store)
     const r = await providers.generate({ ...req, files: resolveWorkFiles(dataDir(), req.files) }, settings, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('llm:event', e)
@@ -235,11 +240,11 @@ function registerIpc(): void {
   ipcMain.handle('platform:status', () => platformStatus())
   ipcMain.handle('platform:capture', () => capturePlatform())
   ipcMain.handle('platform:sign-out', () => signOutPlatforms())
-  ipcMain.handle('codeexpert:run', (_e, op: unknown) => (process.env.ANAMNESIS_FAKE === '1' ? fakeCodeExpert(checkCeOp(op)) : runCodeExpert(checkCeOp(op), win)))
+  ipcMain.handle('codeexpert:run', (_e, op: unknown) => (FAKE ? fakeCodeExpert(checkCeOp(op)) : runCodeExpert(checkCeOp(op), win)))
   ipcMain.handle('gitlab:run', (_e, raw: unknown) => {
     const op = checkGlOp(raw)
     if (!op) return { ok: false, signedIn: true, error: 'not a GitLab link' }
-    return process.env.ANAMNESIS_FAKE === '1' ? fakeGitLab(op) : runGitLab(op, win)
+    return FAKE ? fakeGitLab(op) : runGitLab(op, win)
   })
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: dataDir(), platform: process.platform, backend: 'electron' }))
 }

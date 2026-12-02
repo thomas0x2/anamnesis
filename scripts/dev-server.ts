@@ -147,7 +147,7 @@ const server = createServer((req, res) => {
             if (!res.writableEnded) res.write(JSON.stringify(line) + '\n')
           }
           const settings = await loadSettings(store)
-          const result: LlmResult = fake || settings.provider === 'demo' ? await fakeGenerate(r, (event) => emit({ event }), 120) : await providers.generate({ ...r, files: resolveWorkFiles(dataDir, r.files) }, settings, (event) => emit({ event }))
+          const result: LlmResult = fake ? await fakeGenerate(r, (event) => emit({ event }), 120) : await providers.generate({ ...r, files: resolveWorkFiles(dataDir, r.files) }, settings, (event) => emit({ event }))
           open = false
           emit({ result })
           return res.end()
@@ -155,7 +155,7 @@ const server = createServer((req, res) => {
         case 'POST /api/agent/start': {
           const r = await body<AgentStartRequest>(req)
           const settings = await loadSettings(store)
-          const useFake = fake || settings.provider === 'demo'
+          const useFake = fake
           providers.agentStop(r.chatId)
           fakeAgents.stop(r.chatId)
           if (useFake) fakeChats.add(r.chatId)

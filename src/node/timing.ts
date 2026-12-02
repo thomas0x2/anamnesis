@@ -7,7 +7,7 @@ import { join } from 'node:path'
 export interface TimingRecord {
   /** agent: one model call of the tutor agent; call: a structured one-shot call (grading, maps, steps) */
   type: 'agent' | 'call'
-  provider: 'claude' | 'gemini'
+  provider: 'claude' | 'gemini' | 'openai'
   model: string | null
   /** request kind of a one-shot call, chat id of an agent call */
   kind?: string

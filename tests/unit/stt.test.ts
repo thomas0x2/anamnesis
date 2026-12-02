@@ -59,7 +59,7 @@ describe('speech to text with Gemini', () => {
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }), { status: 200 })
     }) as unknown as typeof fetch
     const p = new Providers({ dataDir: () => '/tmp', key: () => 'key', fetch: f })
-    const keyed = { ...DEFAULT_SETTINGS, gemini: { access: 'api-key', path: null } } as Settings
+    const keyed = DEFAULT_SETTINGS
     await p.transcribe({ audio: 'x', context: '', language: 'english' }, keyed)
     const s = { ...keyed, tasks: { ...DEFAULT_SETTINGS.tasks, tutor: { provider: 'gemini', model: 'gemini-4-neon', effort: 'high' } } } as Settings
     await p.transcribe({ audio: 'x', context: '', language: 'english' }, s)

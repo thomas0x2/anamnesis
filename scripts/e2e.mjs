@@ -739,15 +739,16 @@ async function flow(page) {
   // a model per task: course maps on Gemini asks for a Google key; the model and effort are saved
   const mapProvider = page.getByRole('group', { name: 'Course maps: provider' })
   await mapProvider.getByRole('button', { name: 'Gemini' }).click()
-  // Gemini runs through the Gemini CLI on the Google sign-in by default; an API key is the alternative
+  // Gemini uses an API key by default; the Gemini CLI (company plans) is the alternative
   await page.getByText('Gemini account', { exact: true }).waitFor()
+  if (electronMode) await page.getByRole('textbox', { name: 'Google AI API key' }).waitFor()
+  else await page.getByText('GEMINI_API_KEY').waitFor()
+  await page.getByRole('button', { name: 'Gemini CLI (company plans)', exact: true }).click()
   await page.getByRole('textbox', { name: 'Gemini CLI location' }).waitFor()
   await page.getByRole('button', { name: 'API key', exact: true }).click()
   if (electronMode) await page.getByRole('textbox', { name: 'Google AI API key' }).waitFor()
   else await page.getByText('GEMINI_API_KEY').waitFor()
-  await page.getByRole('button', { name: 'Google account', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Gemini CLI location' }).waitFor()
-  step('Gemini: the Google account (Gemini CLI) is the default, an API key can be chosen instead')
+  step('Gemini: an API key is the default, the Gemini CLI can be chosen instead')
   const mapModel = page.getByLabel('Course maps: model')
   await mapModel.fill('gemini-3.5-flash-lite')
   await mapModel.press('Enter')
@@ -755,6 +756,18 @@ async function flow(page) {
   // Gemini thinking stops at high
   if (await page.getByRole('group', { name: 'Course maps: effort' }).getByRole('button', { name: 'Max' }).count()) throw new Error('Gemini offers a Max effort')
   await page.waitForFunction(() => document.querySelector('[aria-label="Course maps: model"]')?.value === 'gemini-3.5-flash-lite')
+  // OpenAI: its own key row, Terra as the default model, efforts up to Max
+  await mapProvider.getByRole('button', { name: 'OpenAI' }).click()
+  if (electronMode) await page.getByRole('textbox', { name: 'OpenAI API key' }).waitFor()
+  else await page.getByText('OPENAI_API_KEY').waitFor()
+  await page.waitForFunction(() => document.querySelector('[aria-label="Course maps: model"]')?.placeholder === 'gpt-6.1-terra (default)')
+  await page.getByRole('group', { name: 'Course maps: effort' }).getByRole('button', { name: 'Max' }).waitFor()
+  if (electronMode) {
+    await page.getByRole('textbox', { name: 'OpenAI API key' }).fill('not-a-key')
+    await page.getByRole('button', { name: 'Save the OpenAI API key' }).click()
+    await page.getByText(/does not look like an OpenAI API key|No encrypted storage/).first().waitFor()
+  }
+  step('OpenAI: a task can run on OpenAI with its own API key (Terra by default)')
   await mapProvider.getByRole('button', { name: 'Claude' }).click()
   await page.getByRole('row', { name: 'Google AI API key' }).or(page.getByText('Google AI API key', { exact: true })).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {
     throw new Error('the Google key row stays without a Gemini task')

@@ -1,6 +1,6 @@
 // Settings: the tutor (Claude Code CLI), the lecture notes, voice, scheduling and your data.
-import type { ApiKeyStatus, AppInfo, KeyProvider, LlmTestResult, Settings, TaskModel } from '@shared/types'
-import { clampEffort, EFFORTS, GEMINI_DEFAULT_MODEL, geminiHasXhigh, MODEL_SUGGESTIONS, PROVIDERS, TASKS } from '@shared/models'
+import type { ApiKeyStatus, AppInfo, KeyProvider, LlmTestResult, Provider, Settings, TaskModel } from '@shared/types'
+import { clampEffort, EFFORTS, GEMINI_DEFAULT_MODEL, geminiHasXhigh, MODEL_SUGGESTIONS, OPENAI_DEFAULT_MODEL, PROVIDERS, TASKS } from '@shared/models'
 import { formatUsd, normalizeUsage, usageSummary, type UsageDay, type UsageSummary } from '@shared/usage'
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
@@ -58,6 +58,8 @@ function TextSetting({ value, placeholder, onSave, width = 240, list, label }: {
 const CONSOLE_KEYS = 'https://console.anthropic.com/settings/keys'
 const CONSOLE_BILLING = 'https://console.anthropic.com/settings/billing'
 const AISTUDIO_KEYS = 'https://aistudio.google.com/apikey'
+const OPENAI_KEYS = 'https://platform.openai.com/api-keys'
+const OPENAI_BILLING = 'https://platform.openai.com/settings/organization/billing'
 
 type Save = (p: Parameters<ReturnType<typeof useApp>['saveSettings']>[0]) => void
 
@@ -72,7 +74,8 @@ function ExtLink({ url, children }: { url: string; children: ReactNode }): React
 
 const KEY_INFO: Record<KeyProvider, { label: string; placeholder: string; prefix: string; env: string }> = {
   anthropic: { label: 'Anthropic API key', placeholder: 'sk-ant-…', prefix: 'sk-ant-', env: 'ANTHROPIC_API_KEY' },
-  google: { label: 'Google AI API key', placeholder: 'AIza…', prefix: '', env: 'GEMINI_API_KEY' }
+  google: { label: 'Google AI API key', placeholder: 'AIza…', prefix: '', env: 'GEMINI_API_KEY' },
+  openai: { label: 'OpenAI API key', placeholder: 'sk-…', prefix: 'sk-…', env: 'OPENAI_API_KEY' }
 }
 
 /** An API key, saved encrypted by the desktop app; the renderer only ever sees its last characters. */
@@ -179,10 +182,10 @@ function ClaudeAccountRows({ s, save }: { s: Settings; save: Save }): ReactEleme
 }
 
 /** Provider, model and effort for one kind of work. */
-function TaskRow({ task, s, save, geminiModels }: { task: (typeof TASKS)[number]; s: Settings; save: Save; geminiModels: string[] }): ReactElement {
+function TaskRow({ task, s, save, listed }: { task: (typeof TASKS)[number]; s: Settings; save: Save; listed: Partial<Record<Provider, string[]>> }): ReactElement {
   const t = s.tasks[task.id]
   const set = (patch: Partial<TaskModel>): void => save({ tasks: { [task.id]: { ...t, ...patch } } })
-  const suggestions = t.provider === 'gemini' ? [...new Set([...MODEL_SUGGESTIONS.gemini.map((m) => m.id), ...geminiModels])] : MODEL_SUGGESTIONS.claude.map((m) => m.id)
+  const suggestions = [...new Set([...MODEL_SUGGESTIONS[t.provider].map((m) => m.id), ...(listed[t.provider] ?? [])])]
   const labels = new Map(MODEL_SUGGESTIONS[t.provider].map((m) => [m.id, m.label]))
   // on Gemini, Extra is offered only for models with an xhigh thinking level
   const efforts = t.provider === 'gemini' && !geminiHasXhigh(t.model || GEMINI_DEFAULT_MODEL) ? EFFORTS.gemini.filter((e) => e.id !== 'xhigh') : EFFORTS[t.provider]
@@ -201,7 +204,7 @@ function TaskRow({ task, s, save, geminiModels }: { task: (typeof TASKS)[number]
           <TextSetting
             value={t.model}
             width={210}
-            placeholder={t.provider === 'gemini' ? (s.gemini.access !== 'api-key' ? 'Gemini CLI default (auto)' : `${GEMINI_DEFAULT_MODEL} (default)`) : 'Claude Code default'}
+            placeholder={t.provider === 'gemini' ? (s.gemini.access === 'cli' ? 'Gemini CLI default (auto)' : `${GEMINI_DEFAULT_MODEL} (default)`) : t.provider === 'openai' ? `${OPENAI_DEFAULT_MODEL} (default)` : 'Claude Code default'}
             onSave={(v) => set({ model: v })}
             list={`models-${task.id}`}
             label={`${task.label}: model`}
@@ -234,45 +237,58 @@ function ModelRows({ s, save }: { s: Settings; save: Save }): ReactElement {
   const app = useApp()
   const usesGemini = TASKS.some((t) => s.tasks[t.id].provider === 'gemini')
   const usesClaude = TASKS.some((t) => s.tasks[t.id].provider === 'claude')
+  const usesOpenAI = TASKS.some((t) => s.tasks[t.id].provider === 'openai')
   const [geminiModels, setGeminiModels] = useState<string[]>([])
+  const [openaiModels, setOpenaiModels] = useState<string[]>([])
   const [keyTick, setKeyTick] = useState(0)
   useEffect(() => {
     if (usesGemini) void app.backend.listModels?.('gemini').then(setGeminiModels).catch(() => {})
   }, [app, usesGemini, keyTick, s.gemini.access])
+  useEffect(() => {
+    if (usesOpenAI) void app.backend.listModels?.('openai').then(setOpenaiModels).catch(() => {})
+  }, [app, usesOpenAI, keyTick])
   return (
     <>
       {TASKS.map((t) => (
-        <TaskRow key={t.id} task={t} s={s} save={save} geminiModels={geminiModels} />
+        <TaskRow key={t.id} task={t} s={s} save={save} listed={{ gemini: geminiModels, openai: openaiModels }} />
       ))}
       {usesClaude && <ClaudeAccountRows s={s} save={save} />}
       {usesGemini && <GeminiAccountRows s={s} save={save} onKey={() => setKeyTick((n) => n + 1)} />}
+      {usesOpenAI && (
+        <Row
+          name="OpenAI API key"
+          desc={
+            <>
+              Create one in the <ExtLink url={OPENAI_KEYS}>OpenAI dashboard</ExtLink> and add credits under <ExtLink url={OPENAI_BILLING}>Billing</ExtLink>. Pay as you go; the Cost row shows what the calls cost at list prices. Stored encrypted with your system keychain, only on this computer.
+            </>
+          }
+        >
+          <KeyField provider="openai" onSaved={() => setKeyTick((n) => n + 1)} />
+        </Row>
+      )}
     </>
   )
 }
 
 /** Gemini: the Gemini CLI signed in with Google (the plan's quota), or a Google AI API key. */
 function GeminiAccountRows({ s, save, onKey }: { s: Settings; save: Save; onKey: () => void }): ReactElement {
-  const cli = s.gemini.access !== 'api-key'
+  const cli = s.gemini.access === 'cli'
   return (
     <>
       <Row
         name="Gemini account"
         desc={
-          cli ? (
-            <>
-              Gemini runs through the Gemini CLI signed in with your Google account, so calls count toward your Google plan’s quota instead of API credits. Install it (<code>npm install -g @google/gemini-cli</code>), run <code>gemini</code> once in a terminal and choose “Sign in with Google”.
-            </>
-          ) : (
-            'Gemini calls are billed to your Google AI API key (pay as you go).'
-          )
+          cli
+            ? 'Gemini runs through the Gemini CLI. Google sign-in there now works only on company plans (Gemini Code Assist Standard or Enterprise); personal Google accounts, including Google AI Pro, need an API key.'
+            : 'Gemini calls are billed to your Google AI API key (pay as you go).'
         }
       >
         <span className="seg">
-          <button className={cli ? 'on' : ''} onClick={() => save({ gemini: { access: 'cli' } })}>
-            Google account
-          </button>
           <button className={!cli ? 'on' : ''} onClick={() => save({ gemini: { access: 'api-key' } })}>
             API key
+          </button>
+          <button className={cli ? 'on' : ''} onClick={() => save({ gemini: { access: 'cli' } })}>
+            Gemini CLI (company plans)
           </button>
         </span>
       </Row>
@@ -320,8 +336,8 @@ function UsageRow({ auth }: { auth: Settings['cli']['auth'] }): ReactElement {
       name="Cost"
       desc={
         auth === 'api-key'
-          ? 'Claude calls billed to your API key, as Claude Code reports it (the Console shows the exact amount). Gemini usage is in your Google account or AI Studio.'
-          : 'What the Claude calls would cost on API credits (your plan covers them), as Claude Code reports it. Gemini usage is in your Google account or AI Studio.'
+          ? 'Claude calls billed to your API key, as Claude Code reports it (the Console shows the exact amount). OpenAI calls are added at list prices; Gemini usage is in Google AI Studio.'
+          : 'What the Claude calls would cost on API credits (your plan covers them), as Claude Code reports it. OpenAI calls are added at list prices; Gemini usage is in Google AI Studio.'
       }
     >
       {u ? (
@@ -543,8 +559,8 @@ export function SettingsView(): ReactElement {
             desc={
               sttGemini ? (
                 <>
-                  Your recording is <b>sent to Google</b> and transcribed by Gemini ({s.gemini.access === 'api-key' ? 'with your Google AI key' : 'through the Gemini CLI and your Google account'}), together with the course name and its topic list, so terms come out right and spoken math is written as LaTeX.
-                  {s.gemini.access === 'api-key' && googleKey === false ? ' No Google AI key is saved yet: add one under Models.' : ''} If Gemini fails, this computer transcribes instead (local Whisper Base).
+                  Your recording is <b>sent to Google</b> and transcribed by Gemini ({s.gemini.access === 'cli' ? 'through the Gemini CLI' : 'with your Google AI key'}), together with the course name and its topic list, so terms come out right and spoken math is written as LaTeX.
+                  {s.gemini.access !== 'cli' && googleKey === false ? ' No Google AI key is saved yet: add one under Models.' : ''} If Gemini fails, this computer transcribes instead (local Whisper Base).
                 </>
               ) : (
                 'Runs on this computer: downloaded once from Hugging Face, then cached; audio never leaves your Mac. Answer by voice with the microphone button.'

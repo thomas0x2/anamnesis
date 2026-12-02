@@ -33,7 +33,7 @@ export interface GeminiContent {
   parts: GeminiPart[]
 }
 
-export const NO_KEY = 'Gemini is chosen in Settings, but no Google AI API key is saved. Add one under Settings → Models, or pick Claude for this task.'
+export const NO_KEY = 'Gemini is chosen in Settings, but no Google AI API key is saved. Add one under Settings → Models, sign in with your Google account there instead, or pick Claude for this task.'
 
 /** What a failed HTTP call means for the app. */
 export function geminiError(status: number, body: string): { kind: LlmErrorKind; message: string } {

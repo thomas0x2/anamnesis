@@ -182,7 +182,7 @@ function registerIpc(): void {
     if (out.ok) recordUsage('stt', null, settings, 'gemini')
     return out
   })
-  ipcMain.handle('models:list', (_e, p: unknown) => providers.listModels(p === 'gemini' ? 'gemini' : 'claude'))
+  ipcMain.handle('models:list', async (_e, p: unknown) => providers.listModels(p === 'gemini' ? 'gemini' : 'claude', await loadSettings(store)))
   ipcMain.handle('llm:cancel', (_e, id: string) => providers.cancel(id))
   ipcMain.handle('llm:test', async () => providers.test(await loadSettings(store)))
   ipcMain.handle('store:read', (_e, name: string) => store.read(name))

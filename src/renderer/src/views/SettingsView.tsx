@@ -201,7 +201,7 @@ function TaskRow({ task, s, save, geminiModels }: { task: (typeof TASKS)[number]
           <TextSetting
             value={t.model}
             width={210}
-            placeholder={t.provider === 'gemini' ? `${GEMINI_DEFAULT_MODEL} (default)` : 'Claude Code default'}
+            placeholder={t.provider === 'gemini' ? (s.gemini.access !== 'api-key' ? 'Gemini CLI default (auto)' : `${GEMINI_DEFAULT_MODEL} (default)`) : 'Claude Code default'}
             onSave={(v) => set({ model: v })}
             list={`models-${task.id}`}
             label={`${task.label}: model`}
@@ -238,14 +238,49 @@ function ModelRows({ s, save }: { s: Settings; save: Save }): ReactElement {
   const [keyTick, setKeyTick] = useState(0)
   useEffect(() => {
     if (usesGemini) void app.backend.listModels?.('gemini').then(setGeminiModels).catch(() => {})
-  }, [app, usesGemini, keyTick])
+  }, [app, usesGemini, keyTick, s.gemini.access])
   return (
     <>
       {TASKS.map((t) => (
         <TaskRow key={t.id} task={t} s={s} save={save} geminiModels={geminiModels} />
       ))}
       {usesClaude && <ClaudeAccountRows s={s} save={save} />}
-      {usesGemini && (
+      {usesGemini && <GeminiAccountRows s={s} save={save} onKey={() => setKeyTick((n) => n + 1)} />}
+    </>
+  )
+}
+
+/** Gemini: the Gemini CLI signed in with Google (the plan's quota), or a Google AI API key. */
+function GeminiAccountRows({ s, save, onKey }: { s: Settings; save: Save; onKey: () => void }): ReactElement {
+  const cli = s.gemini.access !== 'api-key'
+  return (
+    <>
+      <Row
+        name="Gemini account"
+        desc={
+          cli ? (
+            <>
+              Gemini runs through the Gemini CLI signed in with your Google account, so calls count toward your Google plan’s quota instead of API credits. Install it (<code>npm install -g @google/gemini-cli</code>), run <code>gemini</code> once in a terminal and choose “Sign in with Google”.
+            </>
+          ) : (
+            'Gemini calls are billed to your Google AI API key (pay as you go).'
+          )
+        }
+      >
+        <span className="seg">
+          <button className={cli ? 'on' : ''} onClick={() => save({ gemini: { access: 'cli' } })}>
+            Google account
+          </button>
+          <button className={!cli ? 'on' : ''} onClick={() => save({ gemini: { access: 'api-key' } })}>
+            API key
+          </button>
+        </span>
+      </Row>
+      {cli ? (
+        <Row name="Gemini CLI location" desc="Leave empty to find it on your PATH or in the usual install places.">
+          <TextSetting value={s.gemini.path ?? ''} placeholder="gemini (automatic)" onSave={(v) => save({ gemini: { path: v || null } })} label="Gemini CLI location" />
+        </Row>
+      ) : (
         <Row
           name="Google AI API key"
           desc={
@@ -254,7 +289,7 @@ function ModelRows({ s, save }: { s: Settings; save: Save }): ReactElement {
             </>
           }
         >
-          <KeyField provider="google" onSaved={() => setKeyTick((n) => n + 1)} />
+          <KeyField provider="google" onSaved={onKey} />
         </Row>
       )}
     </>
@@ -285,8 +320,8 @@ function UsageRow({ auth }: { auth: Settings['cli']['auth'] }): ReactElement {
       name="Cost"
       desc={
         auth === 'api-key'
-          ? 'Claude calls billed to your API key, as Claude Code reports it (the Console shows the exact amount). Gemini usage is in Google AI Studio.'
-          : 'What the Claude calls would cost on API credits (your plan covers them), as Claude Code reports it. Gemini usage is in Google AI Studio.'
+          ? 'Claude calls billed to your API key, as Claude Code reports it (the Console shows the exact amount). Gemini usage is in your Google account or AI Studio.'
+          : 'What the Claude calls would cost on API credits (your plan covers them), as Claude Code reports it. Gemini usage is in your Google account or AI Studio.'
       }
     >
       {u ? (
@@ -508,8 +543,8 @@ export function SettingsView(): ReactElement {
             desc={
               sttGemini ? (
                 <>
-                  Your recording is <b>sent to Google</b> and transcribed by Gemini with your Google AI key, together with the course name and its topic list, so terms come out right and spoken math is written as LaTeX.
-                  {googleKey === false ? ' No Google AI key is saved yet: add one under Models.' : ''} If Gemini fails, this computer transcribes instead (local Whisper Base).
+                  Your recording is <b>sent to Google</b> and transcribed by Gemini ({s.gemini.access === 'api-key' ? 'with your Google AI key' : 'through the Gemini CLI and your Google account'}), together with the course name and its topic list, so terms come out right and spoken math is written as LaTeX.
+                  {s.gemini.access === 'api-key' && googleKey === false ? ' No Google AI key is saved yet: add one under Models.' : ''} If Gemini fails, this computer transcribes instead (local Whisper Base).
                 </>
               ) : (
                 'Runs on this computer: downloaded once from Hugging Face, then cached; audio never leaves your Mac. Answer by voice with the microphone button.'

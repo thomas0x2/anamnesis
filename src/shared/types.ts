@@ -690,6 +690,7 @@ export interface AppState {
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export type ClaudeAuth = 'subscription' | 'api-key'
+export type GeminiAccess = 'cli' | 'api-key'
 
 /** Who runs a model call: Claude (through the Claude Code CLI) or Google Gemini (through the Gemini API). */
 export type Provider = 'claude' | 'gemini'
@@ -728,6 +729,11 @@ export interface Settings {
     /** whose usage pays for Claude: the Claude Code login (subscription) or an Anthropic API key (API credits) */
     auth: ClaudeAuth
   }
+  /**
+   * How Gemini is reached: the Gemini CLI signed in with the learner's Google account (their Gemini plan pays),
+   * or the Gemini API with a Google AI key (API credits)
+   */
+  gemini: { access: GeminiAccess; path: string | null }
   /** which provider, model and effort each kind of work uses */
   tasks: Record<TaskName, TaskModel>
   script: { path: string | null; sendPages: boolean; maxPages: number }
@@ -766,6 +772,7 @@ export const DEFAULT_SETTINGS: Settings = {
   activeCourse: 'numcs',
   provider: 'claude-cli',
   cli: { path: null, fallbackModel: null, timeoutSec: 240, auth: 'subscription' },
+  gemini: { access: 'cli', path: null },
   tasks: {
     tutor: { provider: 'claude', model: '', effort: 'medium' },
     map: { provider: 'claude', model: '', effort: 'medium' },

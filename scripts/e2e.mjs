@@ -739,8 +739,15 @@ async function flow(page) {
   // a model per task: course maps on Gemini asks for a Google key; the model and effort are saved
   const mapProvider = page.getByRole('group', { name: 'Course maps: provider' })
   await mapProvider.getByRole('button', { name: 'Gemini' }).click()
+  // Gemini runs through the Gemini CLI on the Google sign-in by default; an API key is the alternative
+  await page.getByText('Gemini account', { exact: true }).waitFor()
+  await page.getByRole('textbox', { name: 'Gemini CLI location' }).waitFor()
+  await page.getByRole('button', { name: 'API key', exact: true }).click()
   if (electronMode) await page.getByRole('textbox', { name: 'Google AI API key' }).waitFor()
   else await page.getByText('GEMINI_API_KEY').waitFor()
+  await page.getByRole('button', { name: 'Google account', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Gemini CLI location' }).waitFor()
+  step('Gemini: the Google account (Gemini CLI) is the default, an API key can be chosen instead')
   const mapModel = page.getByLabel('Course maps: model')
   await mapModel.fill('gemini-3.5-flash-lite')
   await mapModel.press('Enter')

@@ -1,5 +1,6 @@
 // Sends each model call to the provider its task is set to (Settings → Models): Claude through the
-// Claude Code CLI, or Gemini through the Gemini API. Used by the desktop app and the browser dev server.
+// Claude Code CLI, or Gemini through the Gemini CLI (Google sign-in) or the Gemini API (API key).
+// Used by the desktop app and the browser dev server.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/agentTypes'
@@ -10,6 +11,8 @@ import { cancelClaude, runClaude, testClaude, type CliConfig } from './claudeCli
 import { cancelGemini, listGeminiModels, runGemini, testGemini, transcribeGemini, type GeminiConfig } from './gemini'
 import type { CloudSttRequest } from '../shared/stt'
 import { GeminiAgentHost } from './geminiAgent'
+import { cancelGeminiCli, listGeminiCliModels, runGeminiCli, testGeminiCli, transcribeGeminiCli, type GeminiCliConfig } from './geminiCli'
+import { GeminiCliAgentHost } from './geminiCliAgent'
 import { timingLog, type TimingLog } from './timing'
 
 export interface ProviderDeps {
@@ -21,11 +24,12 @@ export interface ProviderDeps {
   timing?: TimingLog
 }
 
-type Host = AgentHost | GeminiAgentHost
+type Host = AgentHost | GeminiAgentHost | GeminiCliAgentHost
 
 export class Providers {
   readonly claudeAgents = new AgentHost()
   readonly geminiAgents = new GeminiAgentHost()
+  readonly geminiCliAgents = new GeminiCliAgentHost()
   private hostOf = new Map<string, Host>()
   private readonly timing: TimingLog
 
@@ -52,6 +56,23 @@ export class Providers {
     return { apiKey: this.deps.key('google'), model: route.model, effort: route.effort, timeoutSec: s.cli.timeoutSec, fetch: this.deps.fetch }
   }
 
+  /** Gemini through the CLI: an empty model means the CLI's own default. */
+  geminiCliConfig(s: Settings, route: Route | null): GeminiCliConfig {
+    return {
+      path: s.gemini?.path ?? null,
+      model: route ? route.explicitModel : '',
+      effort: route?.effort ?? null,
+      timeoutSec: s.cli.timeoutSec,
+      workDir: join(this.deps.dataDir(), 'gemini-cli'),
+      timing: this.timing
+    }
+  }
+
+  /** Gemini goes through the CLI (Google sign-in) unless the learner chose an API key. */
+  private viaCli(s: Settings): boolean {
+    return (s.gemini?.access ?? 'cli') === 'cli'
+  }
+
   /** Run a structured call on the provider of its task; the task's model and effort win over the request's. */
   async generate(req: LlmRequest, s: Settings, onEvent: (e: LlmEvent) => void): Promise<LlmResult & { route: Route }> {
     const route = routeFor(req.kind, s, req.effort)
@@ -62,31 +83,38 @@ export class Providers {
       if (firstAt === null && (e.type === 'partial' || e.type === 'thinking' || (e.type === 'status' && e.status === 'writing'))) firstAt = Date.now()
       onEvent(e)
     }
-    const out = route.provider === 'gemini' ? await runGemini(r, this.geminiConfig(s, route), watch) : await runClaude(r, this.cliConfig(s, route), watch)
+    const out =
+      route.provider === 'gemini'
+        ? this.viaCli(s)
+          ? await runGeminiCli({ ...r, model: route.explicitModel || null }, this.geminiCliConfig(s, route), watch)
+          : await runGemini(r, this.geminiConfig(s, route), watch)
+        : await runClaude(r, this.cliConfig(s, route), watch)
     if (req.kind !== 'test')
       this.timing({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, firstMs: firstAt === null ? null : firstAt - started, totalMs: Date.now() - started, ok: out.ok })
     return { ...out, route }
   }
 
   cancel(id: string): void {
-    if (!cancelGemini(id)) cancelClaude(id)
+    if (!cancelGemini(id) && !cancelGeminiCli(id)) cancelClaude(id)
   }
 
   /** Test the provider the tutor runs on. */
   test(s: Settings): Promise<LlmTestResult> {
     const route = routeFor('step', s)
-    return route.provider === 'gemini' ? testGemini(this.geminiConfig(s, route)) : testClaude(this.cliConfig(s, route))
+    if (route.provider === 'gemini') return this.viaCli(s) ? testGeminiCli(this.geminiCliConfig(s, route)) : testGemini(this.geminiConfig(s, route))
+    return testClaude(this.cliConfig(s, route))
   }
 
   /** Speech to text on Gemini: the tutor's Gemini model when the tutor runs on Gemini, else the default one; low thinking for speed. */
   transcribe(req: CloudSttRequest, s: Settings): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }> {
     const tutor = routeFor('chat', s)
+    if (this.viaCli(s)) return transcribeGeminiCli(req, this.geminiCliConfig(s, tutor.provider === 'gemini' ? tutor : null))
     const model = tutor.provider === 'gemini' && tutor.model ? tutor.model : GEMINI_DEFAULT_MODEL
     return transcribeGemini(req, { apiKey: this.deps.key('google'), model, effort: 'low', timeoutSec: s.cli.timeoutSec, fetch: this.deps.fetch })
   }
 
-  async listModels(p: Provider): Promise<string[]> {
-    if (p === 'gemini') return listGeminiModels(this.deps.key('google'), this.deps.fetch)
+  async listModels(p: Provider, s?: Settings): Promise<string[]> {
+    if (p === 'gemini') return s && this.viaCli(s) ? listGeminiCliModels(this.geminiCliConfig(s, null)) : listGeminiModels(this.deps.key('google'), this.deps.fetch)
     return MODEL_SUGGESTIONS.claude.map((m) => m.id)
   }
 
@@ -98,6 +126,10 @@ export class Providers {
     const route = routeFor('chat', s, req.effort ?? null)
     this.agentStop(req.chatId)
     const r = { ...req, model: route.model || undefined, effort: route.effort ?? undefined }
+    if (route.provider === 'gemini' && this.viaCli(s)) {
+      this.hostOf.set(req.chatId, this.geminiCliAgents)
+      return this.geminiCliAgents.start({ ...r, model: route.explicitModel || undefined }, this.geminiCliConfig(s, route), emit)
+    }
     if (route.provider === 'gemini') {
       this.hostOf.set(req.chatId, this.geminiAgents)
       return this.geminiAgents.start(r, { apiKey: this.deps.key('google'), model: route.model, effort: route.effort, historyDir: this.historyDir, fetch: this.deps.fetch, timing: this.timing }, emit)
@@ -124,5 +156,6 @@ export class Providers {
   stopAll(): void {
     this.claudeAgents.stopAll()
     this.geminiAgents.stopAll()
+    this.geminiCliAgents.stopAll()
   }
 }

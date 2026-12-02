@@ -52,15 +52,16 @@ describe('speech to text with Gemini', () => {
     expect(await transcribeGemini({ audio: 'x', context: '', language: 'english' }, { apiKey: null, model: 'm', effort: null, timeoutSec: 60 })).toEqual({ ok: false, error: expect.stringContaining('no Google AI API key') })
   })
 
-  it("uses the tutor's Gemini model when the tutor runs on Gemini, else the default", async () => {
+  it("with an API key, uses the tutor's Gemini model when the tutor runs on Gemini, else the default", async () => {
     const urls: string[] = []
     const f = (async (url: string) => {
       urls.push(url)
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }), { status: 200 })
     }) as unknown as typeof fetch
     const p = new Providers({ dataDir: () => '/tmp', key: () => 'key', fetch: f })
-    await p.transcribe({ audio: 'x', context: '', language: 'english' }, DEFAULT_SETTINGS)
-    const s = { ...DEFAULT_SETTINGS, tasks: { ...DEFAULT_SETTINGS.tasks, tutor: { provider: 'gemini', model: 'gemini-4-neon', effort: 'high' } } } as Settings
+    const keyed = { ...DEFAULT_SETTINGS, gemini: { access: 'api-key', path: null } } as Settings
+    await p.transcribe({ audio: 'x', context: '', language: 'english' }, keyed)
+    const s = { ...keyed, tasks: { ...DEFAULT_SETTINGS.tasks, tutor: { provider: 'gemini', model: 'gemini-4-neon', effort: 'high' } } } as Settings
     await p.transcribe({ audio: 'x', context: '', language: 'english' }, s)
     expect(urls[0]).toContain('/models/gemini-4-hydrogen:')
     expect(urls[1]).toContain('/models/gemini-4-neon:')

@@ -2,15 +2,15 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { classifyCli, cliArgs, cliEnv, cliError, filesPrompt, geminiToolName, jsonText, NOT_SIGNED_IN, parseCliLine, parseModelList, workspace, workspaceSettings } from '../../src/node/geminiCli'
+import { classifyCli, cliArgs, cliEnv, cliError, filesPrompt, geminiToolName, jsonText, NOT_SIGNED_IN, parseCliLine, PERSONAL_ENDED, parseModelList, workspace, workspaceSettings } from '../../src/node/geminiCli'
 import { GeminiCliAgentHost, turnArgs } from '../../src/node/geminiCliAgent'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/types'
 import { routeFor } from '../../src/shared/models'
 import type { AgentEvent, AgentStartRequest } from '../../src/shared/agentTypes'
 
 describe('Gemini CLI settings and arguments', () => {
-  it('defaults to the Google sign-in', () => {
-    expect(DEFAULT_SETTINGS.gemini).toEqual({ access: 'cli', path: null })
+  it('defaults to the API key (the CLI sign-in is for company plans only)', () => {
+    expect(DEFAULT_SETTINGS.gemini).toEqual({ access: 'api-key', path: null })
   })
 
   it('keeps only the model a task names (empty means the CLI chooses)', () => {
@@ -104,6 +104,7 @@ describe('Gemini CLI output', () => {
 
   it('explains sign-in, quota and other failures', () => {
     expect(classifyCli('', 41)).toBe('auth')
+    expect(cliError('Failed to sign in. Message: This client is no longer supported for Gemini Code Assist for individuals.', 1)).toBe(PERSONAL_ENDED)
     expect(cliError('Manual authorization is required but the current session is non-interactive.', 41)).toBe(NOT_SIGNED_IN)
     expect(classifyCli('TerminalQuotaError: You have exhausted your daily quota', 1)).toBe('rate_limit')
     expect(cliError('    at foo (x.js:1)\nTerminalQuotaError: You have exhausted your daily quota on this model.\n    at bar', 1)).toMatch(/^Your Gemini plan's limit is used up for now: You have exhausted/)

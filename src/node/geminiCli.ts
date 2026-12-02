@@ -32,6 +32,8 @@ export interface GeminiCliConfig {
 export const GEMINI_CLI_INSTALL = 'https://github.com/google-gemini/gemini-cli'
 export const NOT_FOUND =
   'Gemini CLI not found. Install it (`npm install -g @google/gemini-cli` or `brew install gemini-cli`), run `gemini` once in a terminal and choose "Sign in with Google", or set its path in Settings.'
+export const PERSONAL_ENDED =
+  'Google no longer lets personal accounts (including Google AI Pro) sign in to the Gemini CLI. In Settings → Models, switch Gemini account to API key, or pick Claude for this task.'
 export const NOT_SIGNED_IN = 'The Gemini CLI is not signed in. Open a terminal, run `gemini`, choose "Sign in with Google", then try again.'
 
 /** The CLI's own tools, all turned off: the tutor only gets the app's tools, one-shot calls only read the learner's files. */
@@ -176,6 +178,7 @@ export function cliError(stderr: string, code: number | null): string {
     .map((l) => l.trim())
     .filter((l) => l && !/^at |^Warning: |deprecated|256-color|Full report available|^Experiments loaded|^\{|^\}|flags:|experimentIds/.test(l))
   const kind = classifyCli(stderr, code)
+  if (/no longer supported for Gemini Code Assist for individuals/i.test(stderr)) return PERSONAL_ENDED
   if (kind === 'auth') return NOT_SIGNED_IN
   const quota = lines.find((l) => /quota|exhausted|429/i.test(l))
   if (quota) return `Your Gemini plan's limit is used up for now: ${quota.replace(/^.*?(TerminalQuotaError: |Error: )/, '').slice(0, 300)}`

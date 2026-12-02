@@ -772,7 +772,7 @@ export const DEFAULT_SETTINGS: Settings = {
   activeCourse: 'numcs',
   provider: 'claude-cli',
   cli: { path: null, fallbackModel: null, timeoutSec: 240, auth: 'subscription' },
-  gemini: { access: 'cli', path: null },
+  gemini: { access: 'api-key', path: null },
   tasks: {
     tutor: { provider: 'claude', model: '', effort: 'medium' },
     map: { provider: 'claude', model: '', effort: 'medium' },

@@ -70,7 +70,7 @@ export class Providers {
 
   /** Gemini goes through the CLI (Google sign-in) unless the learner chose an API key. */
   private viaCli(s: Settings): boolean {
-    return (s.gemini?.access ?? 'cli') === 'cli'
+    return (s.gemini?.access ?? 'api-key') === 'cli'
   }
 
   /** Run a structured call on the provider of its task; the task's model and effort win over the request's. */

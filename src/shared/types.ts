@@ -75,6 +75,8 @@ export type MaterialStatus = 'queued' | 'indexing' | 'mapping' | 'mapped' | 'err
 export interface Material {
   id: string
   kind: MaterialKind
+  /** 'auto': guessed from the file's name and folder (guessed again when the rules improve); 'learner': chosen */
+  kindBy?: 'auto' | 'learner'
   title: string
   fileName: string
   path: string | null

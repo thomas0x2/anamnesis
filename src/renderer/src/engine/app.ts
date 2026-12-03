@@ -2,7 +2,7 @@
 // rewards, routing and the active session. Each course keeps its own learner model; the learner's
 // profile (how they like to learn) is shared by all courses.
 import numcsJson from '@courses/numcs/course.json'
-import { buildCourse, emptyExtension, metaToCourse, newMaterial, removeMaterial, slug } from '@shared/courseMap'
+import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, slug } from '@shared/courseMap'
 import { planCourse, REVIEW_MIN, type CourseSnapshot } from '@shared/scheduler'
 import { MAX_REVIEWS, reviewCap } from '@shared/ordering'
 import { emptyCheatsheet, normalizeCheatItem, normalizeCheatsheet, normalizeRules, type CheatItem, type CheatRules, type Cheatsheet } from '@shared/cheatsheet'
@@ -328,13 +328,27 @@ export class AppController {
     }
     // builds that stopped with the app, or after a lost connection, pick up where they left off
     items = items.map((m) => (m.status === 'indexing' || m.status === 'mapping' || (m.status === 'error' && m.retryable) ? { ...m, status: 'queued' as const, error: null, retryable: false } : m))
+    // kinds guessed with older rules are guessed again (exercise-session slides were taken for problem sets)
+    const re = reclassifyMaterials(items, this.folder.folder)
+    if (re.changed || re.items.some((m, i) => m !== items[i])) {
+      items = re.items
+      if (re.remap.length) {
+        let ext = this.ext
+        for (const mid of re.remap) ext = removeMaterial(ext, mid, this.hasEvidence)
+        this.ext = ext
+        await this.backend.writeJson(`courses/${id}/map`, this.ext)
+        this.rebuildCourse()
+        items = items.map((m) => (re.remap.includes(m.id) ? { ...m, status: 'queued' as const, chunksDone: 0, chunksTotal: 0, error: null, retryable: false, added: [], linked: [] } : m))
+      }
+      if (re.changed) this.toast({ kind: 'info', text: `${re.changed} material${re.changed === 1 ? '' : 's'} now sorted differently (e.g. exercise-session slides are slides, not problem sets)${re.remap.length ? '; mapping them again' : ''}.` }, 7000)
+    }
     this.materials.set(items)
     this.pending.set([])
     this.job.set(null)
     this.script = new MaterialLibrary(this.backend, id, !!builtin)
     this.host = this.makeHost(id)
     await this.script.load(items)
-    if (builtin) await this.saveMaterials()
+    if (builtin || re.changed || re.items.some((m, i) => m !== (file?.items ?? [])[i])) await this.saveMaterials()
     this.ui.set((u) => ({ ...u, courseKey: id, scriptPeek: null }))
     void this.processQueue()
     void this.scanFolder(true)
@@ -522,7 +536,7 @@ export class AppController {
   }
 
   updateMaterial(id: string, patch: Partial<Pick<Material, 'title' | 'kind' | 'printedOffset'>>): void {
-    this.patchMaterial(id, patch)
+    this.patchMaterial(id, patch.kind ? { ...patch, kindBy: 'learner' } : patch)
     void this.saveMaterials()
     void this.script.load(this.materials.get())
   }
@@ -938,9 +952,22 @@ export class AppController {
 
   // ------------------------------------------------------------ GitLab
   /** Link this course to a GitLab group (a repository per exercise) or repository (a folder per exercise) from a pasted link, and sync it. */
-  async linkGitLab(url: string | null): Promise<SyncSummary | null> {
+  /**
+   * Link a GitLab group or repository and sync it; null unlinks. With removeSets, the problem sets it brought in go
+   * too (for a course whose tasks turned out to live elsewhere, e.g. in handouts), except those the learner worked on
+   * in the app (checked or logged by hand).
+   */
+  async linkGitLab(url: string | null, removeSets = false): Promise<SyncSummary | null> {
     if (url === null) {
       await this.updatePrep(this.courseId, (p) => ({ ...p, gitlab: null }))
+      if (removeSets) {
+        const prep = this.exam.get()
+        const own = (id: string): boolean => prep.submissions.some((x) => x.materialId === id && !(x.source === 'reported' && x.reported?.note?.startsWith(GL_NOTE)))
+        const drop = prep.online.filter((t) => t.gitlab && !own(t.id)).map((t) => t.id)
+        for (const id of drop) await this.deleteOnlineTask(id)
+        const kept = prep.online.filter((t) => t.gitlab).length - drop.length
+        this.toast({ kind: 'info', text: `Removed ${drop.length} GitLab problem set${drop.length === 1 ? '' : 's'}${kept ? `; kept ${kept} you worked on in the app` : ''}.` })
+      }
       return null
     }
     const at = parseGitLabUrl(url)

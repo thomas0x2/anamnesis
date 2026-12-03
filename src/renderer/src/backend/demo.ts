@@ -1,4 +1,4 @@
-// In-browser backend: localStorage persistence and the scripted demo tutor. No model, no files.
+// In-browser backend (development and tests): localStorage persistence and the scripted tutor. No model, no files.
 import { workFileName } from '@shared/exam'
 import { fakeCapture } from '@shared/platform'
 import { fakeCodeExpert } from '@shared/codeExpert'
@@ -29,7 +29,7 @@ export function createDemoBackend(): Backend {
       /* storage full or blocked: demo mode keeps working in memory */
     }
   }
-  const settings = (): Settings => deepMerge({ ...DEFAULT_SETTINGS, provider: 'demo' as const }, read<DeepPartial<Settings>>('settings') ?? {})
+  const settings = (): Settings => deepMerge(DEFAULT_SETTINGS, read<DeepPartial<Settings>>('settings') ?? {})
   const agents = new FakeAgentHost(260)
   return {
     kind: 'demo',

@@ -722,7 +722,6 @@ export interface ApiKeyStatus {
 export interface Settings {
   /** the course on screen */
   activeCourse: string
-  provider: 'claude-cli' | 'demo'
   cli: {
     path: string | null
     /** Claude only, used when the Claude model is overloaded */
@@ -772,7 +771,6 @@ export const DEFAULT_BREAKS: BreakSettings = { enabled: true, workMin: 50, short
 
 export const DEFAULT_SETTINGS: Settings = {
   activeCourse: 'numcs',
-  provider: 'claude-cli',
   cli: { path: null, fallbackModel: null, timeoutSec: 240, auth: 'subscription' },
   gemini: { access: 'api-key', path: null },
   tasks: {

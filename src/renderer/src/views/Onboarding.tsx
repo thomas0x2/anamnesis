@@ -21,7 +21,6 @@ const PRINCIPLES: { title: string; text: string }[] = [
 
 export function Onboarding(): ReactElement {
   const app = useApp()
-  const settings = useStore(app.settings, (s) => s)
   const script = useStore(app.script.status, (s) => s)
   const job = useStore(app.job)
   const profile = useStore(app.state, (s) => s.learner.profile)
@@ -74,13 +73,6 @@ export function Onboarding(): ReactElement {
             Anamnesis talks to Claude through the Claude Code command line tool, using your own Claude login. Install it once with <code>npm install -g @anthropic-ai/claude-code</code>, run <code>claude</code> in a terminal to sign in, then test here.
           </p>
           <CliTest compact />
-          <div className="divider" />
-          <div className="row between">
-            <span className="small muted">No Claude yet? The scripted demo tutor shows how everything works.</span>
-            <button className={`btn sm ${settings.provider === 'demo' ? 'primary' : ''}`} onClick={() => void app.saveSettings({ provider: settings.provider === 'demo' ? 'claude-cli' : 'demo' })}>
-              {settings.provider === 'demo' ? 'Using the demo tutor' : 'Use the demo tutor'}
-            </button>
-          </div>
         </>
       )}
 

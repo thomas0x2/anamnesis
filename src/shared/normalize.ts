@@ -15,7 +15,7 @@ import {
   type Plan,
   type TutorStep
 } from './types'
-import { clamp } from './util'
+import { clamp, hashString, shuffle } from './util'
 
 type Raw = Record<string, unknown>
 const isObj = (x: unknown): x is Raw => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -253,7 +253,16 @@ export function normalizeInteraction(raw: unknown, ctx: NormalizeContext): Inter
       const mcs = Array.isArray(raw.misconceptions)
         ? raw.misconceptions.filter(isObj).map((m) => ({ optionId: s(m.optionId), text: s(m.text).trim() })).filter((m) => ids.has(m.optionId) && m.text)
         : []
-      return { ...it, options: opts, multi: raw.multi === true || nCorrect > 1, misconceptions: mcs }
+      // Models tend to put the right answer first: the app decides the order (stable for the same question) and
+      // letters the options a, b, c... in the order they are shown.
+      const order = shuffle(opts, hashString(prompt + '\n' + opts.map((o) => o.md).join('\n')))
+      const relabel = new Map(order.map((o, i) => [o.id, LETTERS[i] ?? `o${i}`]))
+      return {
+        ...it,
+        options: order.map((o) => ({ ...o, id: relabel.get(o.id)! })),
+        multi: raw.multi === true || nCorrect > 1,
+        misconceptions: mcs.map((m) => ({ ...m, optionId: relabel.get(m.optionId)! }))
+      }
     }
     case 'numeric': {
       const a = isObj(raw.answer) ? raw.answer : null
@@ -376,4 +385,53 @@ export function normalizeChat(raw: unknown): ChatReply {
   const r = isObj(raw) ? raw : {}
   const blocks = (Array.isArray(r.blocks) ? r.blocks : []).map(normalizeBlock).filter((b): b is Block => !!b)
   return { blocks: blocks.length ? blocks : [{ type: 'text', md: s(r.text) || '…' }], speech: ns(r.speech) }
+}
+
+/** One claim of an option, compared loosely (case, spacing, final punctuation). */
+function claimKey(x: string): string {
+  return x.toLowerCase().replace(/\s+/g, ' ').replace(/^[\s,.;:]+|[\s,.;:!]+$/g, '').trim()
+}
+
+/** An option split into its claims: at semicolons and sentence ends (outside code and math). */
+export function optionClaims(md: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let code = false
+  let math = false
+  for (let i = 0; i < md.length; i++) {
+    const ch = md[i]
+    if (ch === '`') code = !code
+    else if (ch === '$' && !code) math = !math
+    const next = md[i + 1] ?? ''
+    if (!code && !math && (ch === ';' || (ch === '.' && /\s/.test(next))) ) {
+      if (ch === '.') cur += ch
+      out.push(cur)
+      cur = ''
+      continue
+    }
+    cur += ch
+  }
+  out.push(cur)
+  return out.map(claimKey).filter((c) => c.length >= 3)
+}
+
+/**
+ * Whether a single-answer MCQ gives its answer away by its structure: options built from part-claims where the
+ * correct one shares more of its claims with the other options than any distractor does. The classic case is
+ * "A; B" (correct) against "A; not B" and "not A; B": the answer is the option whose halves each appear twice.
+ * Returns a note for the tutor, or null when the options are fine.
+ */
+export function mcqGiveaway(it: Pick<Interaction, 'type' | 'options' | 'multi'>): string | null {
+  const opts = it.options ?? []
+  if (it.type !== 'mcq' || it.multi || opts.length < 3 || opts.filter((o) => o.correct).length !== 1) return null
+  const claims = opts.map((o) => new Set(optionClaims(o.md)))
+  const shared = claims.map((cs, i) => [...cs].filter((c) => claims.some((other, j) => j !== i && other.has(c))).length)
+  const ci = opts.findIndex((o) => o.correct)
+  const best = Math.max(...shared.filter((_, i) => i !== ci))
+  if (shared[ci] < 2 || shared[ci] <= best) return null
+  return (
+    'This question was not shown: its options give the answer away. The correct option is the only one whose parts all appear in other options ' +
+    '(each distractor changes one part of it), so the learner can pick it without knowing the material. Ask it again with options that do not leak: ' +
+    'ask the parts as separate questions, or offer every combination of the parts, or write each option as one whole claim with its own plausible misconception.'
+  )
 }

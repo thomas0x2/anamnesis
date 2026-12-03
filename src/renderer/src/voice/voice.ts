@@ -116,6 +116,87 @@ export class Recorder {
   }
 }
 
+/**
+ * Microphone capture for live dictation: mono PCM at `rate`, handed out in ~100 ms chunks while
+ * recording, and kept whole so a local model can take over if the live session fails.
+ */
+export class LiveMic {
+  private stream: MediaStream | null = null
+  private ac: AudioContext | null = null
+  private node: ScriptProcessorNode | null = null
+  private parts: Float32Array[] = []
+  private length = 0
+
+  constructor(
+    readonly rate: number,
+    private readonly onChunk: (samples: Float32Array) => void
+  ) {}
+
+  async start(): Promise<void> {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+    const ac = new AudioContext({ sampleRate: this.rate })
+    this.ac = ac
+    const src = ac.createMediaStreamSource(this.stream)
+    // a ScriptProcessor needs no worklet module (and so no extra CSP rule); ~85-128 ms per callback
+    const node = ac.createScriptProcessor(2048, 1, 1)
+    node.onaudioprocess = (e) => {
+      const x = e.inputBuffer.getChannelData(0).slice()
+      this.parts.push(x)
+      this.length += x.length
+      this.onChunk(x)
+    }
+    src.connect(node)
+    node.connect(ac.destination)
+    this.node = node
+    if (ac.state === 'suspended') await ac.resume()
+  }
+
+  /** Stops the microphone; the whole recording at `rate`. */
+  stop(): Float32Array {
+    this.release()
+    const out = new Float32Array(this.length)
+    let at = 0
+    for (const p of this.parts) {
+      out.set(p, at)
+      at += p.length
+    }
+    this.parts = []
+    this.length = 0
+    return out
+  }
+
+  cancel(): void {
+    this.release()
+    this.parts = []
+    this.length = 0
+  }
+
+  private release(): void {
+    if (this.node) this.node.onaudioprocess = null
+    this.node?.disconnect()
+    this.node = null
+    this.stream?.getTracks().forEach((t) => t.stop())
+    this.stream = null
+    void this.ac?.close().catch(() => {})
+    this.ac = null
+  }
+}
+
+/** Linear resampling (for handing a 24 kHz live recording to the 16 kHz local model). */
+export function resample(x: Float32Array, from: number, to: number): Float32Array {
+  if (from === to || !x.length) return x
+  const n = Math.max(1, Math.round((x.length * to) / from))
+  const out = new Float32Array(n)
+  const step = from / to
+  for (let i = 0; i < n; i++) {
+    const p = i * step
+    const j = Math.floor(p)
+    const f = p - j
+    out[i] = (x[j] ?? 0) * (1 - f) + (x[Math.min(j + 1, x.length - 1)] ?? 0) * f
+  }
+  return out
+}
+
 // ------------------------------------------------------------ text to speech
 export const speaking = createStore<string | null>(null)
 

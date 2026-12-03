@@ -29,6 +29,7 @@ import {
 } from "./Interactions";
 import { Markdown } from "./Markdown";
 import { SpeakButton, TalkButton, useDictation, useDictationHotkey } from "./Voice";
+import { appendDictation } from "@shared/liveStt";
 
 const KIND_ICON: Record<Card["kind"], string> = {
   probe: "probe",
@@ -531,8 +532,8 @@ function ReasoningBox({
   disabled: boolean;
   onBusy: (busy: boolean) => void;
 }): ReactElement {
-  const { phase, toggle, cancel, loading } = useDictation((t) =>
-    setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+  const { phase, toggle, cancel, loading, live } = useDictation((t) =>
+    setText((cur) => appendDictation(cur, t)),
   );
   useEffect(() => onBusy(phase !== "idle"), [phase, onBusy]);
   const start = (): void => {
@@ -582,11 +583,12 @@ function ReasoningBox({
         </button>
       </div>
       <textarea
-        className="textarea"
+        className={`textarea ${live !== null ? "live-dictation" : ""}`}
         rows={2}
-        value={text}
+        value={live !== null ? appendDictation(text, live) : text}
+        readOnly={live !== null}
         disabled={disabled}
-        placeholder="Or type it: what you noticed, which idea you used, each step."
+        placeholder={live !== null ? "Listening…" : "Or type it: what you noticed, which idea you used, each step."}
         onChange={(e) => setText(() => e.target.value)}
       />
       <div className="tiny muted">

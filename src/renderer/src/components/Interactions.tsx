@@ -9,6 +9,7 @@ import { fmtValue } from '../lib/axes'
 import { Icon } from './Icon'
 import { Markdown } from './Markdown'
 import { VoiceButton } from './Voice'
+import { appendDictation } from '@shared/liveStt'
 
 export interface InputProps {
   it: Interaction
@@ -123,6 +124,8 @@ export function NumericInput({ it, disabled, final, onChange, onSubmit, initial 
 export function FreeInput({ it, disabled, onChange, onSubmit, initial, placeholder }: InputProps & { placeholder?: string }): ReactElement {
   const init = (initial as { kind?: string; text?: string } | undefined)?.kind === 'free' ? ((initial as { text: string }).text ?? '') : ''
   const [text, setText] = useState(init)
+  // live dictation: the words heard so far, shown after the text until the final transcript replaces them
+  const [live, setLive] = useState<string | null>(null)
   const ref = useRef<HTMLTextAreaElement | null>(null)
   useEffect(() => onChange(text.trim() ? { kind: 'free', text } : null), [text]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -132,10 +135,11 @@ export function FreeInput({ it, disabled, onChange, onSubmit, initial, placehold
     <div className="free-wrap">
       <textarea
         ref={ref}
-        className="textarea"
-        value={text}
+        className={`textarea ${live !== null ? 'live-dictation' : ''}`}
+        value={live !== null ? appendDictation(text, live) : text}
+        readOnly={live !== null}
         disabled={disabled}
-        placeholder={placeholder ?? 'Type your answer, or say it with the button below.'}
+        placeholder={live !== null ? 'Listening…' : (placeholder ?? 'Type your answer, or say it with the button below.')}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -147,7 +151,7 @@ export function FreeInput({ it, disabled, onChange, onSubmit, initial, placehold
       />
       {!disabled && (
         <div className="free-voice">
-          <VoiceButton idleLabel={text.trim() ? 'Add more by voice' : 'Say it out loud'} onText={(t) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} />
+          <VoiceButton idleLabel={text.trim() ? 'Add more by voice' : 'Say it out loud'} onLive={setLive} onText={(t) => setText((cur) => appendDictation(cur, t))} />
         </div>
       )}
     </div>

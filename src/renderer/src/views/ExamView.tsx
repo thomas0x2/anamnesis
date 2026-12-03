@@ -1107,6 +1107,14 @@ function GitLabPanel(): ReactElement {
           <button className="btn sm ghost" disabled={!!busy} onClick={() => void app.linkGitLab(null)} title="Unlink (the synced problem sets and results stay)">
             Unlink
           </button>
+          <button
+            className="btn sm ghost"
+            disabled={!!busy}
+            onClick={() => void app.linkGitLab(null, true)}
+            title="Unlink and remove the problem sets it brought in (for when the tasks live elsewhere, e.g. in PDF handouts). Sets you checked or logged in the app stay."
+          >
+            Unlink and remove sets
+          </button>
         </div>
       ) : (
         <form

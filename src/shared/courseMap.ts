@@ -24,8 +24,32 @@ export const KIND_LABEL: Record<MaterialKind, string> = {
   notes: 'Notes'
 }
 
-/** Guess what a PDF is from its name and folder ("Serie/session3.pdf" is a problem set). */
+/** words in a file's own name that make it a problem set, whatever its folder: "assignment3", "week4_quiz", "Serie3", "PS03" */
+const SET_NAME = /(assignment|quiz|problem|aufgabe|übungsblatt|uebungsblatt|exercise.?sheet|(?<!cheat.?)sheet|blatt|homework|\bhw.?\d|\bps.?\d|serie.?\d|series.?\d|exercise.?\d|übung.?\d|uebung.?\d|\blab.?\d)/
+/** slides shown in a class, not tasks: "Serie Slides/", "session4.pdf", "Exercise Session", "Übungsstunde", "Tutorial" */
+const SLIDES_PATH = /(slide|folien|session|stunde|tutorial|recitation|praesentation|präsentation|presentation)/
+/** folders and names of problem sets when nothing more specific is said: "Serie/", "Exercises/", "Übungen/" */
+const SET_PATH = /(serie|series|exercise|übung|uebung|problem|assignment|(?<!cheat.?)sheet|blatt|homework|quiz)/
+
+/**
+ * Guess what a PDF is from its name and folder. A problem set is named so (assignment, quiz, sheet, Serie 3);
+ * slides of exercise sessions or tutorials are slides even in an exercise folder ("Serie Slides/session4.pdf").
+ */
 export function inferKind(name: string, rel = name): MaterialKind {
+  const s = rel.toLowerCase().replace(/\\/g, '/')
+  const base = name.toLowerCase()
+  if (/(l(ö|oe)sung|solution|musterl|sol\b|-sol|_sol)/.test(s)) return 'solutions'
+  if (/(exam(?!ple)|pr(ü|ue)fung|mock|midterm|mid-term|klausur)/.test(s)) return 'exam'
+  if (SET_NAME.test(base)) return 'exercises'
+  if (SLIDES_PATH.test(s)) return 'slides'
+  if (SET_PATH.test(s)) return 'exercises'
+  if (/(skript|script|lecture.?notes|vorlesungsnotizen|\bln|notes)/.test(base)) return 'script'
+  if (/(summary|zusammenfassung|cheat|guide)/.test(s)) return 'notes'
+  return 'slides'
+}
+
+/** How kinds were guessed before exercise-session slides were told apart (to tell guessed kinds from chosen ones). */
+function inferKindV1(name: string, rel = name): MaterialKind {
   const s = rel.toLowerCase().replace(/\\/g, '/')
   const base = name.toLowerCase()
   if (/(l(ö|oe)sung|solution|musterl|sol\b|-sol|_sol)/.test(s)) return 'solutions'
@@ -36,10 +60,41 @@ export function inferKind(name: string, rel = name): MaterialKind {
   return 'slides'
 }
 
+/** A material's path inside the course folder (its file name when it is elsewhere). */
+export function materialRel(m: Pick<Material, 'path' | 'fileName'>, folder: string | null): string {
+  if (!m.path || !folder) return m.fileName
+  const p = m.path.replace(/\\/g, '/')
+  const f = folder.replace(/\\/g, '/').replace(/\/+$/, '')
+  return p.startsWith(f + '/') ? p.slice(f.length + 1) : m.fileName
+}
+
+/**
+ * Guess the kinds of a course's materials again with the current rules (kinds the learner chose stay). Returns the
+ * materials and the ids of those whose kind changed after they were (partly) mapped: map them again, since a
+ * problem set is mapped task by task and slides are not.
+ */
+export function reclassifyMaterials(items: Material[], folder: string | null): { items: Material[]; changed: number; remap: string[] } {
+  let changed = 0
+  const remap: string[] = []
+  const out = items.map((m) => {
+    if (m.kindBy === 'learner' || m.id === 'script') return m
+    const rel = materialRel(m, folder)
+    // a material from before kinds were marked: its kind was guessed if the old rules give it
+    if (!m.kindBy && m.kind !== inferKindV1(m.fileName, rel)) return { ...m, kindBy: 'learner' as const }
+    const kind = inferKind(m.fileName, rel)
+    if (kind === m.kind) return m.kindBy ? m : { ...m, kindBy: 'auto' as const }
+    changed++
+    const mapped = m.status === 'mapped' || m.chunksDone > 0
+    if (mapped) remap.push(m.id)
+    return { ...m, kind, kindBy: 'auto' as const }
+  })
+  return { items: out, changed, remap }
+}
+
 /** "04-Pointers.pdf" → "04 Pointers", "session3.pdf" → "Session 3". */
 export function titleFromFile(name: string): string {
   let t = name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').replace(/-(handout|slides|print|annotated)$/i, '')
-  t = t.replace(/([a-zA-Z])(\d+)$/, '$1 $2').replace(/\s*-\s*/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+  t = t.replace(/\b(week|woche|session|assignment|quiz|serie|series|sheet|blatt|lecture|exercise|lab|ps|hw)(\d+)/gi, '$1 $2').replace(/([a-zA-Z])(\d+)$/, '$1 $2').replace(/\s*-\s*/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
   t = t.replace(/\s+/g, ' ').trim()
   return t ? t[0].toUpperCase() + t.slice(1) : name
 }
@@ -48,6 +103,7 @@ export function newMaterial(file: { path: string | null; name: string; rel?: str
   return {
     id,
     kind: inferKind(file.name, file.rel ?? file.name),
+    kindBy: 'auto',
     title: titleFromFile(file.name),
     fileName: file.name,
     path: file.path,

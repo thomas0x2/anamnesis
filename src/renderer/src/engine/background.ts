@@ -1,7 +1,7 @@
 // Courses that are not open keep building: new files in their watched folders are added, queued materials are read
 // and mapped, and their online problem sets get their topics. One course at a time, one model call at a time, next
 // to whatever the open course does. A course that is opened is let go first, so only one side ever writes its files.
-import { buildCourse, emptyExtension, newMaterial } from '@shared/courseMap'
+import { buildCourse, emptyExtension, newMaterial, reclassifyMaterials, removeMaterial } from '@shared/courseMap'
 import { normalizePrep } from '@shared/exam'
 import type { Backend, Course, CourseExtension, ExamPrep, FolderFile, Material, MaterialsFile } from '@shared/types'
 import { nowIso, uid } from '@shared/util'
@@ -124,6 +124,16 @@ export class BackgroundWork {
       }
       return m
     })
+    // kinds guessed with older rules are guessed again; a material that changed kind after mapping is mapped again
+    // (concepts it introduced stay: the learner model of a course that is not open is not at hand here)
+    const re = reclassifyMaterials(items, src.folder.folder)
+    items = re.items
+    if (re.remap.length) {
+      for (const mid of re.remap) ext = removeMaterial(ext, mid, () => true)
+      course = buildCourse(src.base, ext)
+      if (alive()) await backend.writeJson(`courses/${id}/map`, ext)
+      items = items.map((m) => (re.remap.includes(m.id) ? { ...m, status: 'queued' as const, chunksDone: 0, chunksTotal: 0, error: null, retryable: false, added: [], linked: [] } : m))
+    }
     let prep = normalizePrep(await backend.readJson<ExamPrep>(`courses/${id}/exam`))
     let dirty = items.some((m, i) => m !== file?.items[i])
     const save = async (): Promise<void> => {

@@ -7,6 +7,8 @@ import {
   emptyExtension,
   fakeMapOutput,
   inferKind,
+  materialRel,
+  reclassifyMaterials,
   locatePage,
   mapSchema,
   metaToCourse,
@@ -47,7 +49,7 @@ function material(id: string, numPages: number, offset: number | null, kind: Mat
 
 describe('materials', () => {
   it('guesses the kind of a PDF from its name and folder', () => {
-    expect(inferKind('session3.pdf', 'Serie/session3.pdf')).toBe('exercises')
+    expect(inferKind('session3.pdf', 'Serie/session3.pdf')).toBe('slides')
     expect(inferKind('04-Pointers.pdf')).toBe('slides')
     expect(inferKind('script-analysis-II.pdf')).toBe('script')
     expect(inferKind('lnNPIinf26.pdf')).toBe('script')
@@ -56,7 +58,66 @@ describe('materials', () => {
     expect(inferKind('L2601-Introduction.pdf')).toBe('slides')
   })
 
+  it('tells problem sets, quizzes and mock exams from exercise-session slides', () => {
+    const k = (rel: string): string => inferKind(rel.split('/').pop() ?? rel, rel)
+    // handouts with their assignment, quizzes, mock exams
+    expect(k('Serie Handouts/week5_handout/assignment3.pdf')).toBe('exercises')
+    expect(k('Serie Handouts/week11_handouts/assignment9.pdf')).toBe('exercises')
+    expect(k('Serie Quizzes/week12_quiz.pdf')).toBe('exercises')
+    expect(k('Quizzes/Quiz 3.pdf')).toBe('exercises')
+    expect(k('Moodle Mock Exam/HS23.pdf')).toBe('exam')
+    // slides of exercise sessions and tutorials are slides, even in an exercise folder
+    expect(k('Serie Slides/session4.pdf')).toBe('slides')
+    expect(k('Serie Slides/arraysVpointers.pdf')).toBe('slides')
+    expect(k('Serie Slides/session5_2026.pdf')).toBe('slides')
+    expect(k('Exercises/exercise_session_3.pdf')).toBe('slides')
+    expect(k('Übungsstunde/Woche 3.pdf')).toBe('slides')
+    // lecture slides handed out as "-handout" stay slides
+    expect(k('02-IntroductionToC-handout.pdf')).toBe('slides')
+    expect(k('lecture_slides/03-DNS.pdf')).toBe('slides')
+    // other layouts keep working
+    expect(k('Serie/Serie3_2026.pdf')).toBe('exercises')
+    expect(k('problem sets/PS03_questions.pdf')).toBe('exercises')
+    expect(k('Exercises/ex.pdf')).toBe('exercises')
+    expect(k('Übungen/Blatt 4.pdf')).toBe('exercises')
+    expect(k('Mock Exam/FS25.pdf')).toBe('exam')
+    expect(k('old_exams/exam-2024-solution.pdf')).toBe('solutions')
+    expect(k('examples/Examples.pdf')).toBe('slides')
+    expect(k('cheatsheet.pdf')).toBe('notes')
+    expect(k('CS1-LectureNotes.pdf')).toBe('script')
+  })
+
+  it('guesses kinds again with the new rules, leaving chosen kinds alone', () => {
+    const at = (rel: string, kind: Material['kind'], extra: Partial<Material> = {}): Material => ({
+      ...newMaterial({ path: `/c/SPCA/${rel}`, name: rel.split('/').pop() ?? rel, rel, size: 1 }, rel, NOW),
+      kind,
+      kindBy: undefined,
+      ...extra
+    })
+    const items = [
+      at('Serie Slides/session4.pdf', 'exercises', { status: 'mapped', chunksDone: 1 }), // old guess, mapped
+      at('Serie Slides/session7.pdf', 'exercises'), // old guess, not mapped yet
+      at('Serie Slides/session8.pdf', 'notes'), // chosen by the learner
+      at('Serie Quizzes/week4_quiz.pdf', 'exercises'),
+      at('04-Pointers.pdf', 'slides'),
+      at('Serie Slides/session9.pdf', 'exercises', { kindBy: 'learner' })
+    ]
+    const r = reclassifyMaterials(items, '/c/SPCA/')
+    expect(r.items.map((m) => m.kind)).toEqual(['slides', 'slides', 'notes', 'exercises', 'slides', 'exercises'])
+    expect(r.items.map((m) => m.kindBy)).toEqual(['auto', 'auto', 'learner', 'auto', 'auto', 'learner'])
+    expect(r.changed).toBe(2)
+    expect(r.remap).toEqual(['Serie Slides/session4.pdf'])
+    // a second pass changes nothing
+    const again = reclassifyMaterials(r.items, '/c/SPCA')
+    expect(again.changed).toBe(0)
+    expect(again.items.every((m, i) => m === r.items[i])).toBe(true)
+    expect(materialRel(items[0], '/c/SPCA')).toBe('Serie Slides/session4.pdf')
+    expect(materialRel(items[0], '/elsewhere')).toBe('session4.pdf')
+  })
+
   it('makes readable titles from file names', () => {
+    expect(titleFromFile('week4_quiz.pdf')).toBe('Week 4 quiz')
+    expect(titleFromFile('assignment10.pdf')).toBe('Assignment 10')
     expect(titleFromFile('04-Pointers.pdf')).toBe('04 Pointers')
     expect(titleFromFile('session3.pdf')).toBe('Session 3')
     expect(titleFromFile('02-IntroductionToC-handout.pdf')).toBe('02 Introduction To C')

@@ -4,7 +4,7 @@
 // much help the learner had.
 import { applyEvidence, getConcept, recordMisconception, type EvidenceInput } from './mastery'
 import { milestoneReward } from './rewards'
-import type { CodeExpertLink, CodeExpertSeries, GitLabExercise, GitLabLink, NotebookFile, TaskTopics, Course, ExamPrep, LearnerModel, Material, OnlineTask, RewardEvent, Submission, WorkHelp, WorkRecord, WorkTask } from './types'
+import type { CodeExpertLink, CodeExpertSeries, GitLabExercise, GitLabLink, HandoutLab, NotebookFile, TaskTopics, Course, ExamPrep, LearnerModel, Material, OnlineTask, RewardEvent, Submission, WorkHelp, WorkRecord, WorkTask } from './types'
 import { clamp, truncate, uid } from './util'
 
 export const DEFAULT_MOCK_EXAMS = 2
@@ -37,6 +37,12 @@ function normalizeTopics(raw: unknown): TaskTopics | undefined {
   const r = (raw ?? {}) as Partial<TaskTopics>
   if (r.by !== 'ai' && r.by !== 'learner' && r.by !== 'guess') return undefined
   return { by: r.by, at: typeof r.at === 'string' ? r.at : new Date(0).toISOString(), mapSize: Number.isFinite(r.mapSize) ? Math.max(0, Math.round(Number(r.mapSize))) : 0, key: typeof r.key === 'string' ? r.key.slice(0, 40) : '' }
+}
+
+function normalizeHandout(raw: unknown): HandoutLab | undefined {
+  const r = (raw ?? {}) as Partial<HandoutLab>
+  if (typeof r.path !== 'string' || !r.path || typeof r.key !== 'string') return undefined
+  return { path: r.path.slice(0, 2000), key: r.key.slice(0, 80), file: typeof r.file === 'string' ? r.file.slice(0, 200) : null }
 }
 
 function normalizeNotebook(raw: unknown): NotebookFile | undefined {
@@ -128,6 +134,7 @@ export function normalizeOnline(raw: unknown): OnlineTask | null {
     ...(normalizeCeSeries(r.codeExpert) ? { codeExpert: normalizeCeSeries(r.codeExpert) } : {}),
     ...(normalizeGlExercise(r.gitlab) ? { gitlab: normalizeGlExercise(r.gitlab) } : {}),
     ...(normalizeNotebook(r.notebook) ? { notebook: normalizeNotebook(r.notebook) } : {}),
+    ...(normalizeHandout(r.handout) ? { handout: normalizeHandout(r.handout) } : {}),
     ...(normalizeTopics(r.topics) ? { topics: normalizeTopics(r.topics) } : {})
   }
 }

@@ -1,6 +1,7 @@
 // Courses that are not open keep building: new files in their watched folders are added, queued materials are read
 // and mapped, and their online problem sets get their topics. One course at a time, one model call at a time, next
 // to whatever the open course does. A course that is opened is let go first, so only one side ever writes its files.
+import { handoutTasks, materialPdfText, withHandouts } from '@shared/handout'
 import { buildCourse, emptyExtension, newMaterial, reclassifyMaterials, removeMaterial } from '@shared/courseMap'
 import { normalizePrep } from '@shared/exam'
 import type { Backend, Course, CourseExtension, ExamPrep, FolderFile, Material, MaterialsFile } from '@shared/types'
@@ -150,7 +151,7 @@ export class BackgroundWork {
       const all = await backend.scanFolder(folder).catch(() => null)
       if (all && alive()) {
         const have = new Set(items.map((m) => m.path))
-        const fresh = all.filter((f) => f.name.toLowerCase().endsWith('.pdf') && !have.has(f.path) && !ignored.includes(f.path))
+        const fresh = all.filter((f) => !f.lab && f.name.toLowerCase().endsWith('.pdf') && !have.has(f.path) && !ignored.includes(f.path))
         if (fresh.length) {
           const now = nowIso()
           const added = fresh
@@ -159,6 +160,16 @@ export class BackgroundWork {
           items = [...items, ...added]
           dirty = true
           say(`added ${added.length} new file${added.length === 1 ? '' : 's'} from the course folder.`)
+        }
+        // labs handed out as folders (only once the PDFs next to them are read, see handout.ts)
+        if (all.some((f) => f.lab)) {
+          const lib = new MaterialLibrary(backend, id, src.builtin)
+          await lib.load(items)
+          const labs = handoutTasks(all, prep, ignored, (path) => materialPdfText(items, lib, path), course.concepts, new Date())
+          if (labs.length && alive()) {
+            await this.app.updatePrep(id, (p) => (prep = withHandouts(p, labs)))
+            say(`found ${labs.length} lab${labs.length === 1 ? '' : 's'} handed out as a folder: added to Exam prep.`)
+          }
         }
         // a changed notebook is left for the open course to notice (it marks the task started)
         const nb = await notebookTasks(backend, all.filter((f) => /\.ipynb$/i.test(f.name)), prep, ignored, course.concepts)

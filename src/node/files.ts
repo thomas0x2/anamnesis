@@ -3,12 +3,13 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { MAX_WORK_FILE_BYTES, WORK_PATH_RE, workFileName, workFilePath } from '../shared/exam'
+import { isSourceFile, parseLabReadme, type LabFound } from '../shared/handout'
 import type { FolderFile, MaterialsFile, Settings } from '../shared/types'
 import type { JsonStore } from './store'
 
 const SKIP = new Set(['node_modules', '.git', '__MACOSX'])
 
-/** PDFs and Jupyter notebooks in `dir` and its subfolders (up to 4 levels, at most 600 files). */
+/** PDFs, Jupyter notebooks and handed-out lab folders in `dir` and its subfolders (up to 4 levels, at most 600 entries). */
 export async function scanPdfs(dir: string, maxDepth = 4, limit = 600): Promise<FolderFile[] | null> {
   const root = resolve(dir)
   try {
@@ -25,6 +26,10 @@ export async function scanPdfs(dir: string, maxDepth = 4, limit = 600): Promise<
       return
     }
     entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    if (depth > 0 && out.length < limit) {
+      const lab = await readLab(d, entries)
+      if (lab) out.push({ path: d, rel: relative(root, d), name: d.split(sep).pop() ?? d, size: 0, mtimeMs: lab.mtimeMs, lab: lab.lab })
+    }
     for (const e of entries) {
       if (out.length >= limit) return
       if (e.name.startsWith('.') || SKIP.has(e.name)) continue
@@ -43,6 +48,36 @@ export async function scanPdfs(dir: string, maxDepth = 4, limit = 600): Promise<
   }
   await walk(root, 0)
   return out
+}
+
+const README = /^read[ _-]?me(\.(md|txt|markdown))?$/i
+
+/** A lab handed out as a folder: a README that says what to modify and hand in, next to source files. */
+async function readLab(dir: string, entries: import('node:fs').Dirent[]): Promise<{ lab: LabFound; mtimeMs: number } | null> {
+  const readme = entries.find((e) => e.isFile() && README.test(e.name))
+  const sources = entries.filter((e) => e.isFile() && isSourceFile(e.name)).map((e) => e.name)
+  if (!readme || !sources.length) return null
+  try {
+    const rs = await stat(join(dir, readme.name))
+    if (rs.size > 256 * 1024) return null
+    const text = await readFile(join(dir, readme.name), 'utf8')
+    const parsed = parseLabReadme(text)
+    if (!parsed) return null
+    let file: LabFound['file'] = null
+    let mtimeMs = rs.mtimeMs
+    if (parsed.file) {
+      // "mm.{c,h}" style names: the README's file, or the source file of that name
+      const name = sources.find((n) => n.toLowerCase() === parsed.file?.toLowerCase())
+      if (name) {
+        const fs = await stat(join(dir, name))
+        if (fs.size <= 512 * 1024) file = { name, text: (await readFile(join(dir, name), 'utf8')).slice(0, 24_000) }
+        mtimeMs = Math.max(mtimeMs, fs.mtimeMs)
+      }
+    }
+    return { lab: { readme: text.slice(0, 16_000), file, title: parsed.title, sources }, mtimeMs }
+  } catch {
+    return null
+  }
 }
 
 export async function fileInfo(path: string): Promise<FolderFile | null> {

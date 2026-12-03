@@ -13,7 +13,7 @@ const MAX_CONCEPTS = 8
 
 export const TASK_MAP_SYSTEM = String.raw`You link the problem sets of a university course to the concepts of its concept map inside a learning app. The app uses the links to tell the learner which problem sets they can already solve and what to learn first for the others, and to update its model of what the learner knows when they hand in a solution.
 
-You get the concepts of the map (id, chapter, title, the material's own term) and the statements of some problem sets that live online (coding exercises on Code Expert or GitLab, Jupyter notebooks). For each problem set, list the concepts of the map that its tasks practise: the ideas a learner must understand to solve it, most central first, usually 2-6, at most 8.
+You get the concepts of the map (id, chapter, title, the material's own term) and the statements of some problem sets that live online (coding exercises on Code Expert or GitLab, Jupyter notebooks, code labs handed out as a folder). For each problem set, list the concepts of the map that its tasks practise: the ideas a learner must understand to solve it, most central first, usually 2-6, at most 8.
 
 - Use only ids from the map. Never invent ids.
 - Pick what the tasks actually need, not everything the topic touches. A concept the statement only mentions in passing is not practised.
@@ -64,7 +64,7 @@ export function needsTopics(t: OnlineTask, mapSize: number): boolean {
   if (mapSize <= 0) return false
   const tp = t.topics
   if (tp?.by === 'learner') return false
-  if (!tp) return !(t.conceptIds.length && !t.codeExpert && !t.gitlab && !t.notebook)
+  if (!tp) return !(t.conceptIds.length && !t.codeExpert && !t.gitlab && !t.notebook && !t.handout)
   if (tp.by === 'guess') return true
   return tp.key !== textKey(t) || mapSize > tp.mapSize
 }

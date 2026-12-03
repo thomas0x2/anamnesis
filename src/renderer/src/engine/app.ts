@@ -7,6 +7,7 @@ import { planCourse, REVIEW_MIN, type CourseSnapshot } from '@shared/scheduler'
 import { MAX_REVIEWS, reviewCap } from '@shared/ordering'
 import { emptyCheatsheet, normalizeCheatItem, normalizeCheatsheet, normalizeRules, type CheatItem, type CheatRules, type Cheatsheet } from '@shared/cheatsheet'
 import { notebookForCheck, notebookText, parseNotebook } from '@shared/notebook'
+import { handoutTasks, materialPdfText, withHandouts } from '@shared/handout'
 import { glCode, GL_NOTE, normalizeExercises, normalizeResolved, parseGitLabUrl, planGitLab } from '@shared/gitlab'
 import { guessConcepts, normalizeCourses, normalizeSync, planSync, seriesCode, SYNC_NOTE, type CeCourse, type CeFile } from '@shared/codeExpert'
 import { applyWork, buildWorkPrompt, editReported, emptyPrep, fakeWorkOutput, newOnlineTask, normalizeOnline, normalizePrep, normalizeWork, onlineMaterial, onlineTask, practisedConcepts, reportedSubmission, solutionFor, WORK_SYSTEM, workFilePath, workSchema, type ReportInput } from '@shared/exam'
@@ -523,7 +524,8 @@ export class AppController {
     const all = await this.backend.scanFolder(folder).catch(() => null)
     if (!all) return 0
     await this.syncNotebooks(all.filter((f) => /\.ipynb$/i.test(f.name)))
-    const files = all.filter((f) => !/\.ipynb$/i.test(f.name))
+    await this.syncHandouts(all)
+    const files = all.filter((f) => !f.lab && /\.pdf$/i.test(f.name))
     const have = new Set(this.materials.get().map((m) => m.path))
     const fresh = files.filter((f) => !have.has(f.path) && !this.ignored.includes(f.path))
     if (autoAdd && fresh.length) {
@@ -846,12 +848,25 @@ export class AppController {
     }
   }
 
+  /** Code labs handed out as folders whose tasks no assignment PDF describes become problem sets (see handout.ts). */
+  private async syncHandouts(all: FolderFile[]): Promise<void> {
+    if (!all.some((f) => f.lab)) return
+    const courseId = this.courseId
+    const concepts = this.course.concepts.filter((c) => !!this.graph.get(c.id))
+    const added = handoutTasks(all, this.exam.get(), this.ignored, (path) => materialPdfText(this.materials.get(), this.script, path), concepts, new Date())
+    if (courseId !== this.courseId || !added.length) return
+    await this.updatePrep(courseId, (p) => withHandouts(p, added))
+    this.toast({ kind: 'info', text: `Found ${added.length} lab${added.length === 1 ? '' : 's'} handed out as a folder (${added.map((t) => t.title).join(', ')}): added to Exam prep.` }, 7000)
+    void this.mapActiveTasks(true)
+  }
+
   /** Remove an online task with its records (the mind model keeps what it learned from them). */
   async deleteOnlineTask(id: string): Promise<void> {
-    const nb = onlineTask(this.exam.get(), id)?.notebook
-    if (nb) {
-      // a removed notebook does not come back with the next scan of the folder
-      this.ignored = [...new Set([...this.ignored, nb.path])]
+    const t = onlineTask(this.exam.get(), id)
+    const found = t?.notebook?.path ?? t?.handout?.path
+    if (found) {
+      // a removed notebook or lab does not come back with the next scan of the folder
+      this.ignored = [...new Set([...this.ignored, found])]
       await this.saveMaterials()
     }
     for (const s of this.exam.get().submissions) if (s.materialId === id) await this.deleteSubmission(s.id)
@@ -1018,6 +1033,17 @@ export class AppController {
   async checkSyncedCode(taskId: string): Promise<string | null> {
     const t = onlineTask(this.exam.get(), taskId)
     if (t?.codeExpert) return this.checkSeriesCode(taskId)
+    if (t?.handout) {
+      // the learner fills in the lab's file where it is: read it again from the course folder
+      const folder = this.folder.folder
+      const all = folder ? await this.backend.scanFolder(folder).catch(() => null) : null
+      const lab = all?.find((f) => f.path === t.handout?.path)?.lab
+      if (!lab?.file) {
+        this.toast({ kind: 'error', text: `Could not read ${t.handout.file ?? 'the file to hand in'} in ${t.handout.path}. Is the folder still there? You can also use Check my work and upload it.` }, 8000)
+        return null
+      }
+      return this.submitWork({ materialId: t.id, files: [], text: `The student's ${lab.file.name}, completed in the handout folder:\n\n${lab.file.text}`, help: 'alone', examConditions: false, minutes: null })
+    }
     if (t?.notebook) {
       const cells = parseNotebook((await this.backend.readNotebook(t.notebook.path).catch(() => null)) ?? '')
       if (!cells) {

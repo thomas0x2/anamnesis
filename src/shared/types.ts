@@ -145,6 +145,8 @@ export interface FolderFile {
   name: string
   size: number
   mtimeMs: number
+  /** a lab handed out as a folder (README + code to fill in): this entry is the folder, see handout.ts */
+  lab?: import('./handout').LabFound
 }
 
 // ---------------------------------------------------------------- exam preparation
@@ -216,6 +218,8 @@ export interface OnlineTask {
   gitlab?: GitLabExercise
   /** a Jupyter notebook found in the course folder: the learner fills it in where it is */
   notebook?: NotebookFile
+  /** a code lab found as a folder in the course folder (its tasks are in its README and the file to hand in) */
+  handout?: HandoutLab
 }
 
 export interface TaskTopics {
@@ -226,6 +230,15 @@ export interface TaskTopics {
   mapSize: number
   /** fingerprint of the title and statement then: a changed statement maps the task again */
   key: string
+}
+
+export interface HandoutLab {
+  /** the lab's folder */
+  path: string
+  /** its content key (copies of a lab elsewhere count once) */
+  key: string
+  /** the file the learner completes and hands in */
+  file: string | null
 }
 
 export interface NotebookFile {

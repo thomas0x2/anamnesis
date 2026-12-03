@@ -25,7 +25,7 @@ const code = { type: 'code', code: { language: 'python', source: 'print(1 + 1e-1
 describe('math in multiple-choice options', () => {
   it('renders an option that mixes inline code and math', () => {
     const card = normalizeCard(ask({ ...base, options }, [code]), ctx)!
-    const b = card.interaction!.options!.find((o) => o.id === 'b')!
+    const b = card.interaction!.options!.find((o) => o.correct)!
     expect(isMath(b.md)).toBe(true)
     expect(html(b.md)).toContain('<code>False</code>')
   })
@@ -51,7 +51,7 @@ describe('math in multiple-choice options', () => {
     // Gemini function arguments arrive as parsed JSON; an over-escaped option keeps its doubled backslashes
     const args = JSON.parse(JSON.stringify({ ...base, options: [{ id: 'b', md: 'about \\\\$2.2\\cdot 10^{-16}\\\\$', correct: true }, { id: 'a', md: 'no', correct: false }] }))
     const card = normalizeCard(ask(args, [code]), ctx)!
-    expect(isMath(card.interaction!.options!.find((o) => o.id === 'b')!.md)).toBe(true)
+    expect(isMath(card.interaction!.options!.find((o) => o.correct)!.md)).toBe(true)
   })
 
   it('leaves escaped prices alone', () => {
@@ -62,7 +62,7 @@ describe('math in multiple-choice options', () => {
     const card = normalizeCard(ask(JSON.stringify({ ...base, options: JSON.stringify(options) }), JSON.stringify([code])), ctx)!
     expect(card.interaction!.type).toBe('mcq')
     expect(card.interaction!.options).toHaveLength(3)
-    expect(isMath(card.interaction!.options![1].md)).toBe(true)
+    expect(isMath(card.interaction!.options!.find((o) => o.correct)!.md)).toBe(true)
     expect(card.blocks.map((b) => b.type)).toEqual(['code'])
   })
 })

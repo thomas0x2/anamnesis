@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   completeCardsFromPartial,
+  mcqGiveaway,
+  optionClaims,
   normalizeBlock,
   normalizeCard,
   normalizeChat,
@@ -72,9 +74,20 @@ describe('interactions', () => {
       },
       ctx
     )!
-    expect(it.options!.map((o) => o.id)).toEqual(['a', 'a1', 'c'])
+    // shuffled, then lettered in the order shown; the misconception follows its option
+    expect(it.options!.map((o) => o.id)).toEqual(['a', 'b', 'c'])
+    expect(it.options!.map((o) => o.md).sort()).toEqual(['one', 'three', 'two'])
     expect(it.multi).toBe(true)
-    expect(it.misconceptions).toEqual([{ optionId: 'c', text: 'thinks three' }])
+    const three = it.options!.find((o) => o.md === 'three')!
+    expect(it.misconceptions).toEqual([{ optionId: three.id, text: 'thinks three' }])
+  })
+
+  it('shuffles MCQ options stably, so the correct one is not always first', () => {
+    const mk = (q: string) =>
+      normalizeInteraction({ type: 'mcq', prompt: q, options: [{ md: 'right', correct: true }, { md: 'wrong 1' }, { md: 'wrong 2' }, { md: 'wrong 3' }] }, ctx)!
+    expect(mk('Q1').options).toEqual(mk('Q1').options)
+    const firsts = new Set(Array.from({ length: 30 }, (_, i) => mk(`Question ${i}`).options!.findIndex((o) => o.correct)))
+    expect(firsts.size).toBeGreaterThan(2)
   })
 
   it('keeps known concept ids, falls back to the session concept, clamps levels', () => {
@@ -138,5 +151,37 @@ describe('grades and chat', () => {
   it('never returns an empty chat reply', () => {
     expect(normalizeChat({}).blocks).toEqual([{ type: 'text', md: '…' }])
     expect(normalizeChat({ text: 'plain' }).blocks).toEqual([{ type: 'text', md: 'plain' }])
+  })
+})
+
+describe('give-away MCQs', () => {
+  const mcq = (mds: string[], correct = 0, multi = false) =>
+    ({ type: 'mcq' as const, multi, options: mds.map((md, i) => ({ id: 'abcdef'[i], md, correct: i === correct, feedback: '' })) })
+
+  it('flags the right combination of two parts against distractors that each change one part', () => {
+    const it = mcq([
+      '`pushq` uses and updates the stack pointer implicitly; `jz` reads a flag set by `subl`. Both instructions use state that isn’t written as an explicit operand.',
+      '`pushq` uses and updates the stack pointer implicitly; `jz` reads `%ecx` directly.',
+      '`pushq` needs an explicit destination address; `jz` reads a flag set by `subl`.'
+    ])
+    expect(mcqGiveaway(it)).toMatch(/give the answer away/)
+    expect(mcqGiveaway(mcq(['A holds; B holds', 'A holds; B fails', 'A fails; B holds'], 0))).not.toBeNull()
+  })
+
+  it('accepts every combination of the parts, whole-claim options and multi-select', () => {
+    expect(mcqGiveaway(mcq(['A holds; B holds', 'A holds; B fails', 'A fails; B holds', 'A fails; B fails'], 0))).toBeNull()
+    expect(mcqGiveaway(mcq(['A holds; B fails', 'A holds; B holds', 'A fails; B holds', 'A fails; B fails'], 0))).toBeNull()
+    expect(mcqGiveaway(mcq(['It converges linearly', 'It converges quadratically', 'It diverges'], 1))).toBeNull()
+    expect(mcqGiveaway(mcq(['A holds; B holds', 'A holds; B fails', 'A fails; B holds'], 0, true))).toBeNull()
+    // a distractor that is itself the "shared" one is not a give-away for the correct answer
+    expect(mcqGiveaway(mcq(['A holds; B holds', 'A holds; B fails', 'A fails; B holds'], 1))).toBeNull()
+  })
+
+  it('splits claims outside code and math only', () => {
+    expect(optionClaims('`for (i = 0; i < n; i++)` runs n times; it stops at $i = n$. Done')).toEqual([
+      '`for (i = 0; i < n; i++)` runs n times',
+      'it stops at $i = n$',
+      'done'
+    ])
   })
 })

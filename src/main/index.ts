@@ -11,6 +11,8 @@ import type { DeepPartial, KeyProvider, LlmRequest, Provider, Settings } from '.
 import { looksLikeGoogleKey, looksLikeOpenAIKey, routeFor } from '../shared/models'
 import { addUsage, looksLikeApiKey, normalizeUsage } from '../shared/usage'
 import type { CloudSttRequest } from '../shared/stt'
+import type { LiveSttEvent, LiveSttStart } from '../shared/liveStt'
+import { LiveSttHost } from '../node/liveStt'
 import { ApiKeyVault } from './apiKey'
 import { checkCeOp, fakeCodeExpert } from '../shared/codeExpert'
 import { checkGlOp, fakeGitLab } from '../shared/gitlab'
@@ -56,6 +58,7 @@ const vaults: Record<KeyProvider, ApiKeyVault> = {
 }
 const keyProvider = (p: unknown): KeyProvider => (p === 'google' || p === 'openai' ? p : 'anthropic')
 const providers = new Providers({ dataDir, key: (p) => vaults[p].get() })
+const liveStt = new LiveSttHost({ key: (p) => vaults[p].get() })
 
 // what the calls cost, per day (see src/shared/usage.ts); writes are chained so none is lost
 let usageChain: Promise<void> = Promise.resolve()
@@ -141,7 +144,10 @@ function createWindow(): void {
 
 const fakeAgents = new FakeAgentHost(160)
 const fakeChats = new Set<string>()
-app.on('will-quit', () => providers.stopAll())
+app.on('will-quit', () => {
+  providers.stopAll()
+  liveStt.stopAll()
+})
 
 function registerIpc(): void {
   ipcMain.handle('agent:start', async (event, req: AgentStartRequest) => {
@@ -183,6 +189,29 @@ function registerIpc(): void {
     if (out.ok) recordUsage('stt', null, settings, 'gemini')
     return out
   })
+  ipcMain.handle('stt:live:start', async (event, req: unknown) => {
+    const r = (req ?? {}) as Partial<LiveSttStart>
+    const sender = event.sender
+    const start: LiveSttStart = {
+      id: String(r.id ?? ''),
+      provider: r.provider === 'openai' ? 'openai' : 'gemini',
+      language: String(r.language ?? 'english'),
+      context: String(r.context ?? '').slice(0, 4000),
+      vocabulary: Array.isArray(r.vocabulary) ? r.vocabulary.map(String).slice(0, 300) : []
+    }
+    if (!start.id) return { ok: false, error: 'missing id' }
+    // the session must exist before the first audio chunk arrives, so settings are read afterwards
+    const out = await liveStt.start(start, (e: LiveSttEvent) => {
+      if (!sender.isDestroyed()) sender.send('stt:live:event', e)
+    })
+    if (out.ok) recordUsage('stt', null, await loadSettings(store), start.provider)
+    return out
+  })
+  ipcMain.on('stt:live:audio', (_e, id: unknown, pcm: unknown) => {
+    if (typeof id === 'string' && pcm instanceof Uint8Array) liveStt.audio(id, pcm)
+  })
+  ipcMain.handle('stt:live:stop', (_e, id: unknown) => liveStt.stop(String(id)))
+  ipcMain.handle('stt:live:cancel', (_e, id: unknown) => liveStt.cancel(String(id)))
   ipcMain.handle('models:list', async (_e, p: unknown) => providers.listModels(p === 'gemini' || p === 'openai' ? p : 'claude', await loadSettings(store)))
   ipcMain.handle('llm:cancel', (_e, id: string) => providers.cancel(id))
   ipcMain.handle('llm:test', async () => providers.test(await loadSettings(store)))

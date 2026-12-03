@@ -1,47 +1,157 @@
-// Microphone button (local Whisper, or Gemini when chosen in Settings → Voice) and the read-aloud button.
+// Microphone button (local Whisper, Gemini, or live Gemini/OpenAI as chosen in Settings → Voice) and the read-aloud button.
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useApp } from "../engine/app";
 import { useStore } from "../engine/store";
 import {
+  LiveMic,
   Recorder,
+  resample,
   speak,
   speaking,
   stopSpeaking,
   transcriber,
 } from "../voice/voice";
 import { encodeWav, GEMINI_STT, LOCAL_STT_FALLBACK, sttContext, toBase64 } from "@shared/stt";
+import { floatToPcm16, liveProvider, liveVocabulary, liveSampleRate } from "@shared/liveStt";
+import { uid } from "@shared/util";
 import { Icon } from "./Icon";
 
 export type DictationPhase = "idle" | "recording" | "working";
 
-/** Dictation: toggle() starts recording, the next toggle() stops and transcribes into onText. */
-export function useDictation(onText: (text: string) => void): {
+/**
+ * Dictation: toggle() starts recording, the next toggle() stops and transcribes into onText.
+ * With a live model (Settings → Voice) the words stream in while the learner speaks: `live` holds
+ * them (and onLive gets them) until the final text goes to onText.
+ */
+export function useDictation(
+  onText: (text: string) => void,
+  onLive?: (text: string | null) => void,
+): {
   phase: DictationPhase;
   toggle: () => Promise<void>;
   cancel: () => void;
   loading: string | null;
+  live: string | null;
 } {
   const app = useApp();
   const voice = useStore(app.settings, (s) => s.voice);
   const stt = useStore(transcriber.status, (s) => s);
   const [phase, setPhase] = useState<DictationPhase>("idle");
   const cloud = voice.sttModel === GEMINI_STT && !!app.backend.transcribeCloud;
-  const [usingCloud, setUsingCloud] = useState(false);
-  const localModel = voice.sttModel === GEMINI_STT ? LOCAL_STT_FALLBACK : voice.sttModel;
+  const liveProv = app.backend.liveSttStart ? liveProvider(voice.sttModel) : null;
+  const [usingCloud, setUsingCloud] = useState<string | null>(null);
+  const localModel = voice.sttModel === GEMINI_STT || liveProvider(voice.sttModel) ? LOCAL_STT_FALLBACK : voice.sttModel;
   const rec = useRef<Recorder | null>(null);
+  const mic = useRef<LiveMic | null>(null);
+  const session = useRef<{ id: string; ok: boolean; error: string | null; announced: boolean } | null>(null);
+  const [live, setLiveState] = useState<string | null>(null);
   const cb = useRef(onText);
   cb.current = onText;
-  useEffect(() => () => rec.current?.cancel(), []);
+  const liveCb = useRef(onLive);
+  liveCb.current = onLive;
+  const setLive = (t: string | null): void => {
+    setLiveState(t);
+    liveCb.current?.(t);
+  };
+  useEffect(
+    () => () => {
+      rec.current?.cancel();
+      mic.current?.cancel();
+      if (session.current) void app.backend.liveSttCancel?.(session.current.id);
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const providerName = liveProv === "openai" ? "OpenAI" : "Gemini";
+
+  const courseContext = (): { context: string; titles: string[] } => {
+    const titles = [...app.graph.byId.values()].map((c) => c.title);
+    return { context: sttContext(app.course, titles), titles };
+  };
+
+  /** Live: the microphone streams to the main process from the first chunk; the session opens meanwhile. */
+  const startLive = async (prov: "gemini" | "openai"): Promise<void> => {
+    const id = uid("live_");
+    const s = { id, ok: true, error: null as string | null, announced: false };
+    session.current = s;
+    const m = new LiveMic(liveSampleRate(prov), (x) => {
+      if (s.ok) app.backend.liveSttAudio?.(id, floatToPcm16(x));
+    });
+    mic.current = m;
+    const { context, titles } = courseContext();
+    const opened = app.backend.liveSttStart!(
+      { id, provider: prov, language: voice.sttLanguage, context, vocabulary: liveVocabulary(titles) },
+      (e) => {
+        if (session.current !== s) return;
+        if (e.type === "text") setLive(e.text);
+        else {
+          s.ok = false;
+          s.error = e.error;
+        }
+      },
+    ).catch((e: unknown) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
+    await m.start();
+    setLive("");
+    setPhase("recording");
+    const r = await opened;
+    if (!r.ok && session.current === s) {
+      s.ok = false;
+      s.error = r.error;
+      s.announced = true;
+      transcriber.preload(localModel);
+      app.toast({
+        kind: "info",
+        text: `Live transcription is not available (${r.error}). Keep talking: this computer transcribes when you stop.`,
+      });
+    }
+  };
+
+  const stopLive = async (): Promise<void> => {
+    const s = session.current!;
+    const m = mic.current!;
+    session.current = null;
+    mic.current = null;
+    const audio = m.stop();
+    let text: string | null = null;
+    if (s.ok) {
+      setUsingCloud(`Finishing with ${providerName}…`);
+      const r = await app.backend.liveSttStop!(s.id).catch((e: unknown) => ({
+        ok: false as const,
+        error: String((e as Error)?.message ?? e),
+        text: "",
+      }));
+      setUsingCloud(null);
+      if (r.ok) text = r.text;
+      else s.error = r.error;
+    } else void app.backend.liveSttCancel?.(s.id);
+    if (text === null) {
+      if (audio.length < m.rate / 10) return;
+      // a failure mid-way: the whole recording goes to the local model instead
+      if (s.error && !s.announced)
+        app.toast({ kind: "info", text: `${providerName} live transcription failed (${s.error}), so this computer transcribed instead.` });
+      text = await transcriber.transcribe(resample(audio, m.rate, 16000), localModel, voice.sttLanguage);
+    }
+    if (text) cb.current(text);
+    else if (audio.length > m.rate / 2)
+      app.toast({ kind: "info", text: "I could not hear any words. Try again a little closer to the mic." });
+  };
 
   const toggle = async (): Promise<void> => {
     if (phase === "working") return;
     if (phase === "idle") {
       try {
-        if (!cloud) transcriber.preload(localModel);
-        rec.current = new Recorder();
-        await rec.current.start();
-        setPhase("recording");
+        if (liveProv) await startLive(liveProv);
+        else {
+          if (!cloud) transcriber.preload(localModel);
+          rec.current = new Recorder();
+          await rec.current.start();
+          setPhase("recording");
+        }
       } catch (e) {
+        mic.current?.cancel();
+        mic.current = null;
+        if (session.current) void app.backend.liveSttCancel?.(session.current.id);
+        session.current = null;
+        setLive(null);
         app.toast({
           kind: "error",
           text: `Microphone unavailable: ${String((e as Error).message ?? e)}. You can type instead.`,
@@ -52,28 +162,26 @@ export function useDictation(onText: (text: string) => void): {
     }
     setPhase("working");
     try {
+      if (mic.current && session.current) {
+        await stopLive();
+        return;
+      }
       const audio = await rec.current!.stop();
       if (audio.length < 1600) {
-        setPhase("idle");
         return;
       }
       let text: string | null = null;
       if (cloud) {
         // Gemini: the recording goes to Google with the course's name and topics, so terms and math come out right
-        setUsingCloud(true);
-        const graph = app.graph;
-        const context = sttContext(
-          app.course,
-          [...graph.byId.values()].map((c) => c.title),
-        );
+        setUsingCloud("Transcribing with Gemini…");
         const r = await app.backend
           .transcribeCloud!({
             audio: toBase64(encodeWav(audio)),
-            context,
+            context: courseContext().context,
             language: voice.sttLanguage,
           })
           .catch((e: unknown) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
-        setUsingCloud(false);
+        setUsingCloud(null);
         if (r.ok) text = r.text;
         else
           app.toast({
@@ -99,13 +207,15 @@ export function useDictation(onText: (text: string) => void): {
         text: `Transcription failed: ${String((e as Error).message ?? e)}`,
       });
     } finally {
+      setUsingCloud(null);
+      setLive(null);
       setPhase("idle");
     }
   };
   const loading =
     phase === "working"
       ? usingCloud
-        ? "Transcribing with Gemini…"
+        ? usingCloud
         : stt.state === "loading"
         ? `Loading the speech model${stt.total ? ` ${Math.round((100 * stt.loaded) / stt.total)}%` : ""} (first time only)`
         : "Transcribing on this computer…"
@@ -114,9 +224,14 @@ export function useDictation(onText: (text: string) => void): {
     if (phase !== "recording") return;
     rec.current?.cancel();
     rec.current = null;
+    mic.current?.cancel();
+    mic.current = null;
+    if (session.current) void app.backend.liveSttCancel?.(session.current.id);
+    session.current = null;
+    setLive(null);
     setPhase("idle");
   };
-  return { phase, toggle, cancel, loading };
+  return { phase, toggle, cancel, loading, live };
 }
 
 // ------------------------------------------------------------ one shortcut for whichever dictation is in front
@@ -237,20 +352,29 @@ export function TalkButton({
 /** Dictation into a text field: the big talk button (or the round one in the chat), with the shortcut. */
 export function VoiceButton({
   onText,
+  onLive,
   compact,
   priority = 2,
   idleLabel = "Say it",
 }: {
   onText: (text: string) => void;
+  /** live dictation: the words so far while listening, null when done */
+  onLive?: (text: string | null) => void;
   compact?: boolean;
   priority?: number;
   idleLabel?: string;
 }): ReactElement {
-  const { phase, toggle, loading } = useDictation(onText);
+  const { phase, toggle, loading } = useDictation(onText, onLive);
   const app = useApp();
   const voice = useStore(app.settings, (s) => s.voice);
   useDictationHotkey(true, priority, () => void toggle(), phase !== "idle");
-  const where = voice.sttModel === GEMINI_STT ? "transcribed by Gemini" : "transcribed locally";
+  const prov = liveProvider(voice.sttModel);
+  const where =
+    voice.sttModel === GEMINI_STT
+      ? "transcribed by Gemini"
+      : prov
+        ? `transcribed live by ${prov === "openai" ? "OpenAI" : "Gemini"}`
+        : "transcribed locally";
   const status =
     phase === "recording" ? "Listening… click when done" : loading;
   return (

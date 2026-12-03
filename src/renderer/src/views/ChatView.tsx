@@ -10,6 +10,7 @@ import { BreakSuggestCard } from '../components/StudyTime'
 import { Icon } from '../components/Icon'
 import { Markdown } from '../components/Markdown'
 import { VoiceButton } from '../components/Voice'
+import { appendDictation } from '@shared/liveStt'
 import { useApp } from '../engine/app'
 import { ChatController, type ChatView as View, type ToolItem } from '../engine/chat'
 import { useStore } from '../engine/store'
@@ -82,21 +83,25 @@ export function AgentStatus({ v }: { v: View }): ReactElement | null {
 
 export function Composer({ value, onChange, onSend, placeholder, autoFocus }: { value: string; onChange: (t: string) => void; onSend: () => void; placeholder: string; autoFocus?: boolean }): ReactElement {
   const ref = useRef<HTMLTextAreaElement>(null)
+  // live dictation: the words heard so far, shown after the message until the final transcript replaces them
+  const [live, setLive] = useState<string | null>(null)
+  const shown = live !== null ? appendDictation(value, live) : value
   useEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(220, el.scrollHeight)}px`
-  }, [value])
+  }, [shown])
   return (
     <div className="composer">
       <textarea
         ref={ref}
-        className="textarea"
+        className={`textarea ${live !== null ? 'live-dictation' : ''}`}
         rows={1}
-        value={value}
+        value={shown}
+        readOnly={live !== null}
         autoFocus={autoFocus}
-        placeholder={placeholder}
+        placeholder={live !== null ? 'Listening…' : placeholder}
         aria-label="Message to the tutor"
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -106,7 +111,7 @@ export function Composer({ value, onChange, onSend, placeholder, autoFocus }: { 
           }
         }}
       />
-      <VoiceButton compact priority={1} onText={(t) => onChange(value ? `${value} ${t}` : t)} />
+      <VoiceButton compact priority={1} onLive={setLive} onText={(t) => onChange(value ? `${value} ${t}` : t)} />
       <button className="btn primary icon" onClick={onSend} disabled={!value.trim()} title="Send (Enter)" aria-label="Send">
         <Icon name="send" size={16} />
       </button>

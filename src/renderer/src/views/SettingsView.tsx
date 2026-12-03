@@ -9,6 +9,7 @@ import { useStore } from '../engine/store'
 import { pct } from '../lib/format'
 import { speak, transcriber, voices } from '../voice/voice'
 import { GEMINI_STT, LOCAL_STT_FALLBACK } from '@shared/stt'
+import { GEMINI_LIVE_MODEL, GEMINI_LIVE_STT, OPENAI_LIVE_MODEL, OPENAI_LIVE_STT, liveProvider } from '@shared/liveStt'
 import { BREAK_PRESETS, normalizeBreakSettings } from '@shared/studyTime'
 
 export const STT_MODELS: { id: string; label: string }[] = [
@@ -16,7 +17,9 @@ export const STT_MODELS: { id: string; label: string }[] = [
   { id: 'onnx-community/whisper-base.en', label: 'Base, English only (~80 MB)' },
   { id: 'onnx-community/whisper-base', label: 'Base, English and German (~80 MB)' },
   { id: 'onnx-community/whisper-small', label: 'Small, English and German (best local, ~250 MB)' },
-  { id: GEMINI_STT, label: 'Gemini, in the cloud (best for terms and math)' }
+  { id: GEMINI_STT, label: 'Gemini, in the cloud (best for terms and math)' },
+  { id: GEMINI_LIVE_STT, label: 'Gemini Live: text appears as you speak' },
+  { id: OPENAI_LIVE_STT, label: 'OpenAI live: text appears as you speak' }
 ]
 
 
@@ -400,10 +403,14 @@ export function SettingsView(): ReactElement {
   const save = (patch: Parameters<typeof app.saveSettings>[0]): void => void app.saveSettings(patch)
   const isDemo = app.backend.kind === 'demo'
   const sttGemini = s.voice.sttModel === GEMINI_STT
+  const sttLive = liveProvider(s.voice.sttModel)
+  const sttCloud = sttGemini || !!sttLive
   const [googleKey, setGoogleKey] = useState<boolean | null>(null)
+  const [openaiKey, setOpenaiKey] = useState<boolean | null>(null)
   useEffect(() => {
-    if (sttGemini) void app.backend.apiKeyStatus?.('google').then((k) => setGoogleKey(k.saved)).catch(() => setGoogleKey(null))
-  }, [sttGemini]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (sttGemini || sttLive === 'gemini') void app.backend.apiKeyStatus?.('google').then((k) => setGoogleKey(k.saved)).catch(() => setGoogleKey(null))
+    if (sttLive === 'openai') void app.backend.apiKeyStatus?.('openai').then((k) => setOpenaiKey(k.saved)).catch(() => setOpenaiKey(null))
+  }, [sttGemini, sttLive]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void app.backend
@@ -557,7 +564,12 @@ export function SettingsView(): ReactElement {
           <Row
             name="Speech recognition model"
             desc={
-              sttGemini ? (
+              sttLive ? (
+                <>
+                  Your voice is <b>streamed to {sttLive === 'openai' ? 'OpenAI' : 'Google'}</b> while you talk ({sttLive === 'openai' ? OPENAI_LIVE_MODEL : GEMINI_LIVE_MODEL}, with your {sttLive === 'openai' ? 'OpenAI' : 'Google AI'} key) and the words appear as you speak, with the course&apos;s topics{sttLive === 'gemini' ? ' as vocabulary' : ' as context'} so terms come out right. Math is written as words, not LaTeX: pick Gemini (not live) for that.
+                  {(sttLive === 'openai' ? openaiKey : googleKey) === false ? ` No ${sttLive === 'openai' ? 'OpenAI' : 'Google AI'} key is saved yet: add one under Models.` : ''} If the live session fails, this computer transcribes instead (local Whisper Base).
+                </>
+              ) : sttGemini ? (
                 <>
                   Your recording is <b>sent to Google</b> and transcribed by Gemini ({s.gemini.access === 'cli' ? 'through the Gemini CLI' : 'with your Google AI key'}), together with the course name and its topic list, so terms come out right and spoken math is written as LaTeX.
                   {s.gemini.access !== 'cli' && googleKey === false ? ' No Google AI key is saved yet: add one under Models.' : ''} If Gemini fails, this computer transcribes instead (local Whisper Base).
@@ -568,14 +580,14 @@ export function SettingsView(): ReactElement {
             }
           >
             <select className="select" style={{ width: 260 }} value={s.voice.sttModel} onChange={(e) => save({ voice: { sttModel: e.target.value } })} aria-label="Speech recognition model">
-              {STT_MODELS.filter((m) => m.id !== GEMINI_STT || !!app.backend.transcribeCloud || sttGemini).map((m) => (
+              {STT_MODELS.filter((m) => (m.id === GEMINI_STT ? !!app.backend.transcribeCloud || sttGemini : liveProvider(m.id) ? !!app.backend.liveSttStart || m.id === s.voice.sttModel : true)).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
               ))}
             </select>
           </Row>
-          <Row name="Spoken language" desc={sttGemini ? 'Gemini writes what you say in this language; it never translates.' : 'English-only models always transcribe English.'}>
+          <Row name="Spoken language" desc={sttCloud ? 'The words are written in this language; nothing is translated.' : 'English-only models always transcribe English.'}>
             <select className="select" style={{ width: 160 }} value={s.voice.sttLanguage} onChange={(e) => save({ voice: { sttLanguage: e.target.value as Settings['voice']['sttLanguage'] } })}>
               <option value="english">English</option>
               <option value="german">German</option>
@@ -583,7 +595,7 @@ export function SettingsView(): ReactElement {
             </select>
           </Row>
           <Row
-            name={sttGemini ? 'Prepare the local fallback' : 'Prepare speech recognition'}
+            name={sttCloud ? 'Prepare the local fallback' : 'Prepare speech recognition'}
             desc={
               stt.state === 'ready'
                 ? `Ready${stt.device ? ` (${stt.device === 'webgpu' ? 'GPU' : 'CPU'})` : ''}.`
@@ -596,7 +608,7 @@ export function SettingsView(): ReactElement {
                     : 'Otherwise it loads the first time you press the microphone.'
             }
           >
-            <button className="btn sm" disabled={stt.state === 'loading' || stt.state === 'ready'} onClick={() => transcriber.preload(sttGemini ? LOCAL_STT_FALLBACK : s.voice.sttModel)}>
+            <button className="btn sm" disabled={stt.state === 'loading' || stt.state === 'ready'} onClick={() => transcriber.preload(sttCloud ? LOCAL_STT_FALLBACK : s.voice.sttModel)}>
               <Icon name="mic" size={15} /> Load now
             </button>
           </Row>

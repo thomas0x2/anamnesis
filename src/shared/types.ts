@@ -3,6 +3,7 @@ import type { GlOp, GlResult } from './gitlab'
 import type { PageCapture, PlatformStatus } from './platform'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from './agentTypes'
 import type { CloudSttRequest } from './stt'
+import type { LiveSttEvent, LiveSttStart } from './liveStt'
 // Domain types shared by the Electron main process, the renderer and the tests.
 
 // ---------------------------------------------------------------- course map
@@ -899,6 +900,13 @@ export interface Backend {
   listModels?(provider: Provider): Promise<string[]>
   /** Desktop only: transcribe a recording with Gemini (Settings → Voice → Gemini), using the saved Google key. */
   transcribeCloud?(req: CloudSttRequest): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }>
+  /** Desktop only: live dictation. Opens a streaming session to Gemini Live or OpenAI Realtime; partial text arrives in onEvent. */
+  liveSttStart?(req: LiveSttStart, onEvent: (e: LiveSttEvent) => void): Promise<{ ok: true } | { ok: false; error: string }>
+  /** one chunk of 16-bit mono PCM at liveSampleRate(provider) */
+  liveSttAudio?(id: string, pcm: Uint8Array): void
+  /** ends the audio and resolves with the final text */
+  liveSttStop?(id: string): Promise<{ ok: true; text: string } | { ok: false; error: string; text: string }>
+  liveSttCancel?(id: string): Promise<void>
   /** Electron only: run `fn` (save everything) before the window closes. */
   onBeforeQuit?(fn: () => Promise<void>): void
 }

@@ -30,7 +30,7 @@ The tutor is Claude, run through the **Claude Code CLI** on your own Claude logi
 
 **Visual.** The tutor builds interactive demos for the idea at hand in any course (sliders, draggable points, animations, phase portraits, bit patterns), all from one widget kit so they look like the rest of the app. For NumCS there are also fourteen ready-made demos (interpolation and the Runge phenomenon, Lebesgue functions, Chebyshev polynomials, cancellation, Fourier series, roots of unity, trigonometric interpolation, aliasing, splines, quadrature, fixed-point cobwebs, Newton, the SVD, least squares), plus plots and diagrams.
 
-**Voice.** Answers can be spoken: Whisper runs locally on your computer (the model downloads once), or, if you choose it in Settings → Voice, Gemini transcribes the recording with your Google AI key (better with technical terms, and it writes spoken math as LaTeX; the audio is sent to Google, and the local model takes over if Gemini fails). Cards can be read aloud with your system voices.
+**Voice.** Answers can be spoken: Whisper runs locally on your computer (the model downloads once), or, if you choose it in Settings → Voice, Gemini transcribes the recording with your Google AI key (better with technical terms, and it writes spoken math as LaTeX; the audio is sent to Google, and the local model takes over if Gemini fails). For text that appears while you speak, pick a live model: Gemini Live (`gemini-3.5-transcribe-live`, Google AI key) or OpenAI live (`gpt-live-transcribe`, OpenAI key); the microphone is streamed to the provider and the words fill the answer field as you talk. Cards can be read aloud with your system voices.
 
 **Study time and breaks.** The app counts your study time (per session, day and course; Stats, Today and the clock in the top bar) and the tutor suggests a break at a natural pause when one is due: by default 10 minutes after 50 minutes of study and 25 minutes after about 2.5 hours, with ideas that get you away from the screen. A break screen counts it down. You control the clock with Start and Pause next to it in the top bar: nothing counts by itself. Started, every minute counts for the open course (and for the tutor session on screen), whether you work in the app, on Code Expert, GitLab or a notebook elsewhere, on paper or in a lecture, until you press Pause.
 
@@ -74,7 +74,7 @@ No Claude yet? Choose **Use the demo tutor** in the welcome tour or in Settings.
 
 * **Model and effort.** By default the CLI uses your Claude Code default model. Settings → Tutor lets you name a model, a fallback model, and the effort level (higher is slower but more careful).
 * **Script pages per step.** How many PDF pages the tutor gets as context for one step (default 8).
-* **Voice.** Speech recognition (a local Whisper size, or Gemini in the cloud) and language (English, German or auto), speech output, voice and rate.
+* **Voice.** Speech recognition (a local Whisper size, Gemini in the cloud, or live transcription with Gemini Live or OpenAI) and language (English, German or auto), speech output, voice and rate.
 * **Learning.** Target retention for reviews (default 90%) and items per practice session.
 * **Study time and breaks.** Whether the tutor suggests breaks, and the rhythm: 50/10 (default), 25/5, 90/15 or your own, with a long break every few hours.
 * **Data.** Export everything as JSON, import it again, or reset.

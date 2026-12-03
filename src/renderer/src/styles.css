@@ -6399,3 +6399,9 @@ svg.pace {
     flex-wrap: wrap;
   }
 }
+
+/* live dictation: the words stream into the field while listening; it unlocks when the final text is in */
+.textarea.live-dictation {
+  border-color: var(--accent-text);
+  caret-color: transparent;
+}

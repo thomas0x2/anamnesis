@@ -5,6 +5,8 @@ type Listener = (e: unknown) => void
 const listeners = new Map<string, Listener>()
 
 ipcRenderer.on('llm:event', (_e, ev: { id: string }) => listeners.get(ev.id)?.(ev))
+const liveListeners = new Map<string, Listener>()
+ipcRenderer.on('stt:live:event', (_e, ev: { id: string }) => liveListeners.get(ev.id)?.(ev))
 const agentListeners = new Map<string, Listener>()
 ipcRenderer.on('agent:event', (_e, ev: { chatId: string }) => agentListeners.get(ev.chatId)?.(ev))
 
@@ -30,6 +32,25 @@ const api = {
   setApiKey: (provider: string, key: string | null) => ipcRenderer.invoke('apikey:set', provider, key),
   listModels: (provider: string) => ipcRenderer.invoke('models:list', provider),
   transcribeCloud: (req: unknown) => ipcRenderer.invoke('stt:cloud', req),
+  liveSttStart(req: { id: string }, onEvent: Listener) {
+    liveListeners.set(req.id, onEvent)
+    return ipcRenderer.invoke('stt:live:start', req).then((r: { ok: boolean }) => {
+      if (!r?.ok) liveListeners.delete(req.id)
+      return r
+    })
+  },
+  liveSttAudio: (id: string, pcm: Uint8Array) => ipcRenderer.send('stt:live:audio', id, pcm),
+  async liveSttStop(id: string) {
+    try {
+      return await ipcRenderer.invoke('stt:live:stop', id)
+    } finally {
+      liveListeners.delete(id)
+    }
+  },
+  liveSttCancel(id: string) {
+    liveListeners.delete(id)
+    return ipcRenderer.invoke('stt:live:cancel', id)
+  },
   testLlm: () => ipcRenderer.invoke('llm:test'),
   readJson: (name: string) => ipcRenderer.invoke('store:read', name),
   writeJson: (name: string, data: unknown) => ipcRenderer.invoke('store:write', name, data),

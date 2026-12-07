@@ -9,7 +9,9 @@ import {
   liveProvider,
   liveSampleRate,
   liveVocabulary,
+  openaiLivePrompt,
   openaiLiveSession,
+  OPENAI_PROMPT_MAX,
   type LiveSttEvent
 } from '../../src/shared/liveStt'
 
@@ -85,13 +87,28 @@ describe('live speech to text: pure parts', () => {
   })
 
   it('builds the OpenAI transcription session with manual commit', () => {
-    const s = openaiLiveSession('english', 'NumCS') as any
+    const s = openaiLiveSession('english', { course: 'SPCA', focus: 'Which instruction returns from a procedure?', keywords: ['ret', 'callq', 'a<b'] }) as any
     expect(s.type).toBe('session.update')
     expect(s.session.type).toBe('transcription')
     expect(s.session.audio.input.format).toEqual({ type: 'audio/pcm', rate: 24000 })
-    expect(s.session.audio.input.transcription).toEqual({ model: 'gpt-live-transcribe', languages: ['en'], prompt: 'A student studying NumCS' })
+    const tr = s.session.audio.input.transcription
+    expect(tr.model).toBe('gpt-live-transcribe')
+    expect(tr.languages).toEqual(['en'])
+    expect(tr.prompt).toContain('the course SPCA')
+    expect(tr.prompt).toContain('On screen: "Which instruction returns from a procedure?"')
+    expect(tr.keywords).toEqual(['ret', 'callq', 'a b'])
     expect(s.session.audio.input.turn_detection).toBeNull()
-    expect((openaiLiveSession('auto', '') as any).session.audio.input.transcription).toEqual({ model: 'gpt-live-transcribe' })
+    expect((openaiLiveSession('auto') as any).session.audio.input.transcription).toEqual({ model: 'gpt-live-transcribe' })
+    const min = (openaiLiveSession('auto', { course: 'SPCA', focus: 'x', keywords: ['ret'], minimal: true }) as any).session.audio.input.transcription
+    expect(min).toEqual({ model: 'gpt-live-transcribe', keywords: ['ret'] })
+  })
+
+  it('keeps the OpenAI prompt under its limit, cutting what is on screen', () => {
+    const p = openaiLivePrompt('Analysis II', 'y'.repeat(5000))
+    expect(p.length).toBeLessThanOrEqual(OPENAI_PROMPT_MAX)
+    expect(p).toContain('the course Analysis II')
+    expect(p).toMatch(/…" Short or ambiguous words/)
+    expect(openaiLivePrompt('', '')).toBe('')
   })
 
   it('keeps vocabulary short and distinct', () => {
@@ -162,6 +179,23 @@ describe('live speech to text: sessions', () => {
     ws.recv({ serverContent: { inputTranscription: { text: 'The nodes cluster.' } } })
     expect(await stopping).toEqual({ ok: true, text: 'The nodes cluster.' })
     expect(ws.closed).toBe(true)
+  })
+
+  it('OpenAI: sends the course, the question on screen and its terms, and drops the prompt if the API refuses it', async () => {
+    const { h, sockets } = host()
+    const events: LiveSttEvent[] = []
+    const req = { id: 's5', provider: 'openai' as const, language: 'english', context: 'SPCA. Topics: x', course: 'SPCA', focus: 'What does ret pop?', vocabulary: ['ret', 'Procedures'] }
+    expect(await h.start(req, (e) => events.push(e))).toEqual({ ok: true })
+    const ws = sockets[0]
+    const tr = ws.sent[0].session.audio.input.transcription
+    expect(tr.prompt).toContain('What does ret pop?')
+    expect(tr.keywords).toEqual(['ret', 'Procedures'])
+    ws.recv({ type: 'error', error: { message: 'Invalid value for prompt: too long', param: 'session.audio.input.transcription.prompt' } })
+    expect(events.filter((e) => e.type === 'error')).toHaveLength(0)
+    expect(ws.sent[1].session.audio.input.transcription.prompt).toBeUndefined()
+    expect(ws.sent[1].session.audio.input.transcription.keywords).toEqual(['ret', 'Procedures'])
+    ws.recv({ type: 'error', error: { message: 'Invalid keywords' } })
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: 'OpenAI: Invalid keywords' })
   })
 
   it('OpenAI: bearer header, append, commit, waits for completed', async () => {

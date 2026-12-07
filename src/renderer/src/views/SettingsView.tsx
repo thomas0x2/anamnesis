@@ -566,7 +566,7 @@ export function SettingsView(): ReactElement {
             desc={
               sttLive ? (
                 <>
-                  Your voice is <b>streamed to {sttLive === 'openai' ? 'OpenAI' : 'Google'}</b> while you talk ({sttLive === 'openai' ? OPENAI_LIVE_MODEL : GEMINI_LIVE_MODEL}, with your {sttLive === 'openai' ? 'OpenAI' : 'Google AI'} key) and the words appear as you speak, with the course&apos;s topics{sttLive === 'gemini' ? ' as vocabulary' : ' as context'} so terms come out right. Math is written as words, not LaTeX: pick Gemini (not live) for that.
+                  Your voice is <b>streamed to {sttLive === 'openai' ? 'OpenAI' : 'Google'}</b> while you talk ({sttLive === 'openai' ? OPENAI_LIVE_MODEL : GEMINI_LIVE_MODEL}, with your {sttLive === 'openai' ? 'OpenAI' : 'Google AI'} key) and the words appear as you speak, with the course, the question on screen and its terms as context, so words are read in the course&apos;s sense (&ldquo;ret&rdquo; in an assembly question is the instruction). Math is written as words, not LaTeX: pick Gemini (not live) for that.
                   {(sttLive === 'openai' ? openaiKey : googleKey) === false ? ` No ${sttLive === 'openai' ? 'OpenAI' : 'Google AI'} key is saved yet: add one under Models.` : ''} If the live session fails, this computer transcribes instead (local Whisper Base).
                 </>
               ) : sttGemini ? (

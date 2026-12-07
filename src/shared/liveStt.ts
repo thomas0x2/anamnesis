@@ -32,8 +32,12 @@ export interface LiveSttStart {
   language: string
   /** course name and topics (see sttContext) */
   context: string
-  /** course terms the model should spell right (concept titles) */
+  /** terms the model should spell right: literal terms from the screen first (focusTerms), then concept titles */
   vocabulary: string[]
+  /** the course's name, e.g. "Systems Programming and Computer Architecture (SPCA)" */
+  course?: string
+  /** what is on screen while the learner speaks: the question or the tutor's last message (focusText) */
+  focus?: string
 }
 
 export type LiveSttEvent =
@@ -76,11 +80,47 @@ export function geminiLiveSetup(language: string, vocabulary: string[], model = 
   }
 }
 
-export function openaiLiveSession(language: string, context: string, model = OPENAI_LIVE_MODEL): Record<string, unknown> {
+/** The longest prompt sent to OpenAI: the API rejects a session whose prompt is over the model's limit. */
+export const OPENAI_PROMPT_MAX = 1000
+export const OPENAI_KEYWORDS_MAX = 80
+
+/**
+ * The prompt for gpt-live-transcribe: who is speaking, in which course, about what is on screen. The model
+ * uses it to settle words that sound alike, so "ret" during an assembly question comes out as `ret`.
+ */
+export function openaiLivePrompt(course: string, focus: string): string {
+  const c = course.trim()
+  const f = focus.trim()
+  if (!c && !f) return ''
+  const head = `A university student dictating an answer or a question while studying${c ? ` the course ${c}` : ''}.`
+  const tail = ' Short or ambiguous words belong to this course: write commands, instructions, code, symbols and terms the way the course writes them.'
+  if (!f) return `${head}${tail}`.slice(0, OPENAI_PROMPT_MAX)
+  const room = OPENAI_PROMPT_MAX - head.length - tail.length - ' On screen: ""'.length
+  const shown = f.length > room ? `${f.slice(0, Math.max(0, room - 1)).trimEnd()}…` : f
+  return `${head} On screen: "${shown}"${tail}`
+}
+
+/** Keywords for gpt-live-transcribe: one line each, no angle brackets (the API rejects the session otherwise). */
+export function openaiKeywords(terms: string[], max = OPENAI_KEYWORDS_MAX): string[] {
+  return liveVocabulary(terms.map((t) => t.replace(/[<>\r\n]/g, ' ')), max)
+}
+
+export interface OpenAiLiveContext {
+  course?: string
+  focus?: string
+  keywords?: string[]
+  /** leave the prompt out and send only a few keywords (after the API refused the full context) */
+  minimal?: boolean
+}
+
+export function openaiLiveSession(language: string, ctx: OpenAiLiveContext = {}, model = OPENAI_LIVE_MODEL): Record<string, unknown> {
   const languages = language === 'german' ? ['de'] : language === 'english' ? ['en'] : undefined
   const transcription: Record<string, unknown> = { model }
   if (languages) transcription.languages = languages
-  if (context) transcription.prompt = `A student studying ${context}`.slice(0, 1000)
+  const prompt = ctx.minimal ? '' : openaiLivePrompt(ctx.course ?? '', ctx.focus ?? '')
+  if (prompt) transcription.prompt = prompt
+  const keywords = openaiKeywords(ctx.keywords ?? [], ctx.minimal ? 20 : OPENAI_KEYWORDS_MAX)
+  if (keywords.length) transcription.keywords = keywords
   return {
     type: 'session.update',
     session: {

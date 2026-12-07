@@ -11,7 +11,7 @@ import { BREAK_IDEAS, BREAK_TOOL_NAME, breaksPrompt } from '@shared/studyTime'
 import { captureForTutor } from '@shared/platform'
 import { sanitizePlan } from '@shared/graph'
 import { getConcept } from '@shared/mastery'
-import { normalizeCard, normalizeModelUpdate, normalizePlan, type NormalizeContext } from '@shared/normalize'
+import { mcqGiveaway, normalizeCard, normalizeModelUpdate, normalizePlan, type NormalizeContext } from '@shared/normalize'
 import { parsePartialJson } from '@shared/partialJson'
 import { conceptModelLine, conceptPlaces, describeResponse, pageHeader } from '@shared/prompts'
 import { dueConcepts } from '@shared/selection'
@@ -157,6 +157,8 @@ export class ChatController {
    * instead (or turn the next card back), never to the end of the turn.
    */
   private notes: string[] = []
+  /** the last ask was turned back as a give-away MCQ */
+  private giveawayReturned = false
   /** block ids count from 1 in every agent process: this keeps a resumed agent's notes off the old ones */
   private run = ''
 
@@ -406,6 +408,13 @@ export class ChatController {
         const card = normalizeCard({ ...args, kind, interaction: name === 'explain' ? null : args.interaction }, this.ctx)
         if (!card) return { text: 'The card was empty or invalid: it needs blocks (explain) or an interaction (ask).', isError: true }
         if (name === 'ask' && card.interaction?.type === 'continue') return { text: 'ask needs a real interaction (mcq, numeric, free, order or fill). Use explain for content.', isError: true }
+        // a give-away MCQ goes back once; a second try is shown as it is, so the lesson never stalls on this
+        const giveaway = card.interaction && !this.giveawayReturned ? mcqGiveaway(card.interaction) : null
+        if (giveaway) {
+          this.giveawayReturned = true
+          return { text: giveaway, isError: true }
+        }
+        this.giveawayReturned = false
         this.followPhase(card)
         // the tutor's answer to what the learner wrote goes above the card, as one of its notes
         if (typeof args.reply === 'string' && args.reply.trim()) this.add({ id: uid('a_'), kind: 'assistant', text: args.reply.trim(), at: nowIso() })

@@ -11,12 +11,40 @@ import {
   stopSpeaking,
   transcriber,
 } from "../voice/voice";
-import { encodeWav, GEMINI_STT, LOCAL_STT_FALLBACK, sttContext, toBase64 } from "@shared/stt";
+import { encodeWav, focusTerms, focusText, GEMINI_STT, LOCAL_STT_FALLBACK, sttContext, toBase64, type FocusCard } from "@shared/stt";
+import type { AppController } from "../engine/app";
 import { floatToPcm16, liveProvider, liveVocabulary, liveSampleRate } from "@shared/liveStt";
 import { uid } from "@shared/util";
 import { Icon } from "./Icon";
 
 export type DictationPhase = "idle" | "recording" | "working";
+
+/**
+ * What the learner is looking at while they speak: the card in front (its question first) and, in a
+ * chat, the tutor's last message. Speech models use it to pick the right word ("ret" in an assembly
+ * question is the instruction). Generic: it reads the open session or chat, whatever the course.
+ */
+export function dictationFocus(app: AppController): { card: FocusCard | null; extra: string | null } {
+  const route = app.ui.get().route.name;
+  const sc = route === "session" ? app.session.get() : route === "chat" ? app.chat.get()?.cards ?? null : null;
+  let card: FocusCard | null = null;
+  if (sc) {
+    const v = sc.view.get();
+    card = v.session.steps[v.cursor.step]?.step.cards[v.cursor.card] ?? null;
+  }
+  let extra: string | null = null;
+  if (route === "chat") {
+    const items = app.chat.get()?.view.get().chat.items ?? [];
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (it.kind === "assistant" && it.text.trim()) {
+        extra = it.text.trim().slice(-600);
+        break;
+      }
+    }
+  }
+  return { card, extra };
+}
 
 /**
  * Dictation: toggle() starts recording, the next toggle() stops and transcribes into onText.
@@ -63,9 +91,19 @@ export function useDictation(
   );
   const providerName = liveProv === "openai" ? "OpenAI" : "Gemini";
 
-  const courseContext = (): { context: string; titles: string[] } => {
+  const courseContext = (): { context: string; titles: string[]; course: string; focus: string; terms: string[] } => {
     const titles = [...app.graph.byId.values()].map((c) => c.title);
-    return { context: sttContext(app.course, titles), titles };
+    let focus = "";
+    let terms: string[] = [];
+    try {
+      const f = dictationFocus(app);
+      focus = focusText(f.card, f.extra);
+      terms = focusTerms(f.card, f.extra);
+    } catch {
+      /* no card on screen: the course alone */
+    }
+    const course = `${app.course.title}${app.course.short ? ` (${app.course.short})` : ""}`;
+    return { context: sttContext(app.course, titles, 80, focus), titles, course, focus, terms };
   };
 
   /** Live: the microphone streams to the main process from the first chunk; the session opens meanwhile. */
@@ -77,9 +115,9 @@ export function useDictation(
       if (s.ok) app.backend.liveSttAudio?.(id, floatToPcm16(x));
     });
     mic.current = m;
-    const { context, titles } = courseContext();
+    const { context, titles, course, focus, terms } = courseContext();
     const opened = app.backend.liveSttStart!(
-      { id, provider: prov, language: voice.sttLanguage, context, vocabulary: liveVocabulary(titles) },
+      { id, provider: prov, language: voice.sttLanguage, context, course, focus, vocabulary: liveVocabulary([...terms, ...titles]) },
       (e) => {
         if (session.current !== s) return;
         if (e.type === "text") setLive(e.text);

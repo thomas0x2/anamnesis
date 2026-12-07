@@ -9,6 +9,7 @@ import {
   liveVocabulary,
   openaiLiveSession,
   type LiveSttEvent,
+  type OpenAiLiveContext,
   type LiveSttStart
 } from '../shared/liveStt'
 
@@ -95,7 +96,7 @@ export class LiveSttSession {
         clearTimeout(connectTimer)
         if (gem) ws.send(JSON.stringify(geminiLiveSetup(this.req.language, liveVocabulary(this.req.vocabulary))))
         else {
-          ws.send(JSON.stringify(openaiLiveSession(this.req.language, this.req.context)))
+          ws.send(JSON.stringify(openaiLiveSession(this.req.language, this.openaiContext())))
           this.ready = true
           this.flush()
         }
@@ -240,10 +241,23 @@ export class LiveSttSession {
     this.armSettle()
   }
 
+  private openaiContext(minimal = false): OpenAiLiveContext {
+    return { course: this.req.course || this.req.context.split('. Topics:')[0], focus: this.req.focus ?? '', keywords: this.req.vocabulary, minimal }
+  }
+
+  private retriedMinimal = false
+
   private onOpenAI(m: Record<string, unknown>): void {
     const type = String(m.type ?? '')
     if (type === 'error') {
-      const e = m.error as { message?: string } | undefined
+      const e = m.error as { message?: string; param?: string } | undefined
+      // the course context was refused (too long, a keyword the API does not take): carry on without most of it
+      const aboutContext = /prompt|keyword/i.test(`${e?.param ?? ''} ${e?.message ?? ''}`)
+      if (aboutContext && !this.retriedMinimal && this.ws?.readyState === OPEN) {
+        this.retriedMinimal = true
+        this.ws.send(JSON.stringify(openaiLiveSession(this.req.language, this.openaiContext(true))))
+        return
+      }
       this.fail(`OpenAI: ${e?.message ?? 'error'}`)
       return
     }

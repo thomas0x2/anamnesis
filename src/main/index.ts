@@ -197,7 +197,9 @@ function registerIpc(): void {
       provider: r.provider === 'openai' ? 'openai' : 'gemini',
       language: String(r.language ?? 'english'),
       context: String(r.context ?? '').slice(0, 4000),
-      vocabulary: Array.isArray(r.vocabulary) ? r.vocabulary.map(String).slice(0, 300) : []
+      vocabulary: Array.isArray(r.vocabulary) ? r.vocabulary.map(String).slice(0, 300) : [],
+      course: String(r.course ?? '').slice(0, 200),
+      focus: String(r.focus ?? '').slice(0, 2000)
     }
     if (!start.id) return { ok: false, error: 'missing id' }
     // the session must exist before the first audio chunk arrives, so settings are read afterwards

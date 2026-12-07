@@ -5,11 +5,13 @@
 // problem sets (the goal from Exam prep, or the sets in the course if there are more) and its mock
 // exams, each timed as the plan times them. Progress is the part of that already done: a concept
 // counts in part as soon as it is started and in full once proficient, a set or mock once it is done.
-// Reviews are upkeep, not progress, so they are left out.
+// Reviews are upkeep, not progress, so they are left out. Optional concepts skipped by the plan (see
+// ordering.ts) are left out here too.
 //
 // The share can go down when a course grows (new lectures add concepts), which is honest. Milestones
 // are kept per course, so one that was celebrated is never celebrated again after such a dip.
 import { workItems, workState } from './exam'
+import { skippedConcepts } from './ordering'
 import { DEFAULT_MOCK_MIN, DEFAULT_SET_MIN, LEARN_MIN, TIER_WEIGHT, typicalMinutes, type CourseSnapshot } from './scheduler'
 
 export interface Progress {
@@ -27,12 +29,14 @@ export interface Progress {
 /** Shares (in %) worth a small celebration. */
 export const MILESTONES = [10, 25, 50, 75, 100] as const
 
-export function courseProgress(snap: CourseSnapshot): Progress {
+export function courseProgress(snap: CourseSnapshot, opts: { skipOptional?: boolean } = {}): Progress {
   const { course, learner, materials, prep } = snap
+  const skip = skippedConcepts(course.concepts, { materials, prep, skipOptional: opts.skipOptional ?? true })
   let done = 0
   let total = 0
   let proficient = 0
   for (const c of course.concepts) {
+    if (skip.has(c.id)) continue
     const w = TIER_WEIGHT[c.tier] ?? 1
     const full = LEARN_MIN.unseen * w
     const left = LEARN_MIN[learner.concepts[c.id]?.status ?? 'unseen'] * w
@@ -53,7 +57,7 @@ export function courseProgress(snap: CourseSnapshot): Progress {
     done,
     total,
     share: total > 0 ? Math.min(1, Math.max(0, done / total)) : null,
-    concepts: { total: course.concepts.length, proficient },
+    concepts: { total: course.concepts.length - skip.size, proficient },
     sets: { done: setsDone, total: setsTotal },
     mocks: { done: mocksDone, goal: mocksGoal }
   }

@@ -4,7 +4,7 @@
 import numcsJson from '@courses/numcs/course.json'
 import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, slug } from '@shared/courseMap'
 import { planCourse, REVIEW_MIN, type CourseSnapshot } from '@shared/scheduler'
-import { MAX_REVIEWS, reviewCap } from '@shared/ordering'
+import { MAX_REVIEWS, optionalConcepts, reviewCap } from '@shared/ordering'
 import { emptyCheatsheet, normalizeCheatItem, normalizeCheatsheet, normalizeRules, type CheatItem, type CheatRules, type Cheatsheet } from '@shared/cheatsheet'
 import { notebookForCheck, notebookText, parseNotebook } from '@shared/notebook'
 import { glCode, GL_NOTE, normalizeExercises, normalizeResolved, parseGitLabUrl, planGitLab } from '@shared/gitlab'
@@ -700,13 +700,23 @@ export class AppController {
   // ------------------------------------------------------------ study plan across courses
   /** How many due reviews one review session takes: the same cap as the study plan's review step (ordering.ts). */
   reviewLimit(now: Date = new Date()): number {
-    const plan = planCourse({ course: this.course, learner: this.state.get().learner, materials: this.materials.get(), prep: this.exam.get() }, now, null)
+    const plan = planCourse({ course: this.course, learner: this.state.get().learner, materials: this.materials.get(), prep: this.exam.get() }, now, null, { skipOptional: this.skipOptional })
     return plan.due ? reviewCap(plan.due, { dailyMinutes: plan.perDay, minutesPerReview: REVIEW_MIN, newLeft: plan.left.learn > 0 }) : MAX_REVIEWS
   }
 
   /** Concepts ready to learn in the active course, best first: the same order as the study plan (ordering.ts). */
   nextConcepts(learner: LearnerModel = this.state.get().learner): string[] {
-    return this.graph.frontier(learner, { materials: this.materials.get(), prep: this.exam.get() })
+    return this.graph.frontier(learner, { materials: this.materials.get(), prep: this.exam.get(), skipOptional: this.skipOptional })
+  }
+
+  /** The setting "Skip optional concepts" (on by default): concepts no problem set or mock exam needs are left out. */
+  get skipOptional(): boolean {
+    return this.settings.get().learning.skipOptional !== false
+  }
+
+  /** The active course's optional concepts (no problem set or mock exam needs them), whether skipped or not. */
+  optionalConcepts(): Set<string> {
+    return optionalConcepts(this.course.concepts, { materials: this.materials.get(), prep: this.exam.get() })
   }
 
   /** Every course as the study plan needs it: the active one as it is on screen, the others from their files. */

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { newMaterial } from '../../src/shared/courseMap'
 import { emptyPrep } from '../../src/shared/exam'
 import { CourseGraph } from '../../src/shared/graph'
-import { conceptOrder, MAX_REVIEWS, MIN_REVIEWS, rankConcepts, REVIEW_SHARE, reviewCap } from '../../src/shared/ordering'
-import { planCourse, REVIEW_MIN } from '../../src/shared/scheduler'
+import { conceptOrder, MAX_REVIEWS, MIN_REVIEWS, optionalConcepts, rankConcepts, REVIEW_SHARE, reviewCap } from '../../src/shared/ordering'
+import { LEARN_MIN, planCourse, REVIEW_MIN } from '../../src/shared/scheduler'
+import { courseProgress } from '../../src/shared/progress'
 import type { ConceptStatus, Course, CourseConcept, LearnerModel, Material } from '../../src/shared/types'
 import { dayKey } from '../../src/shared/util'
 import { NOW, at } from './helpers'
@@ -106,5 +107,42 @@ describe('reviews', () => {
     expect(review.title).toBe(`Review ${MIN_REVIEWS} concepts`)
     expect(review.why).toContain(`other ${12 - MIN_REVIEWS} due`)
     expect(plan.steps.find((s) => s.kind === 'learn')?.conceptId).toBe('n')
+  })
+})
+
+describe('optional concepts', () => {
+  // q and r are practised by sets/mocks and build on p; a and z (which builds on a) are needed by none
+  const cs = [concept('a'), concept('p', [], { chapter: 2 }), concept('q', ['p'], ex('s1', 'm1')), concept('r', ['p'], ex('s2')), concept('z', ['a'])]
+  const materials = [set('s1', 'Serie 1'), set('s2', 'Serie 2'), set('m1', 'Mock 2025', 'exam')]
+  const course = { id: 'c', title: 'C', short: 'C', concepts: cs } as unknown as Course
+
+  it('are the concepts no set or mock practises or builds on', () => {
+    expect([...optionalConcepts(cs, { materials, prep: emptyPrep() })].sort()).toEqual(['a', 'z'])
+  })
+
+  it('counts a done set too: a topic stays needed after its set is done', () => {
+    const prep = { ...emptyPrep(), records: { s2: { status: 'done' } } } as never
+    expect(optionalConcepts(cs, { materials, prep }).has('r')).toBe(false)
+  })
+
+  it('are none while no set or mock is linked to concepts', () => {
+    expect(optionalConcepts([concept('a'), concept('b')], { materials, prep: emptyPrep() }).size).toBe(0)
+    expect(optionalConcepts(cs, { materials: [], prep: emptyPrep() }).size).toBe(0)
+  })
+
+  it('are not suggested when skipped, and are when not', () => {
+    expect(conceptOrder(cs, learner({}), { materials, prep: emptyPrep(), skipOptional: true })).toEqual(['p'])
+    expect(conceptOrder(cs, learner({}), { materials, prep: emptyPrep(), skipOptional: false })).toEqual(['p', 'a'])
+  })
+
+  it('leave the plan and the progress meter when skipped (the default)', () => {
+    const snap = { course, learner: learner({}), materials, prep: emptyPrep() }
+    const on = planCourse(snap, NOW, null)
+    const off = planCourse(snap, NOW, null, { skipOptional: false })
+    expect(on.concepts).toMatchObject({ total: 3, skipped: 2 })
+    expect(off.concepts).toMatchObject({ total: 5, skipped: 0 })
+    expect(off.left.learn - on.left.learn).toBe(2 * LEARN_MIN.unseen)
+    expect(courseProgress(snap).concepts.total).toBe(3)
+    expect(courseProgress(snap, { skipOptional: false }).concepts.total).toBe(5)
   })
 })

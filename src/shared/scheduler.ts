@@ -23,11 +23,14 @@
 //   the block goes on while its course is still about as urgent as the next one (hysteresis: the
 //   other must lead by SWITCH_MARGIN), and the plan suggests switching at the next break once it
 //   clearly leads or the course's share for today is done. The learner can always switch themselves.
+// - Optional concepts (no problem set or mock exam practises them or builds on them, see ordering.ts) are
+//   left out of the work and never suggested while "Skip optional concepts" is on (the default). Reviews
+//   of ones already learned stay, as upkeep.
 // It only knows what is in the app: concepts from lectures that are not out yet add to the estimate
 // once their materials are added.
 import { daysUntil, workItems, workState } from './exam'
 import { statusRank } from './mastery'
-import { openWork, rankConcepts, reviewCap } from './ordering'
+import { openWork, rankConcepts, reviewCap, skippedConcepts } from './ordering'
 import { dueConcepts } from './selection'
 import type { ConceptStatus, ConceptTier, Course, CourseConcept, ExamPrep, LearnerModel, Material } from './types'
 
@@ -101,7 +104,8 @@ export interface CoursePlan {
   daysLeft: number | null
   /** days left to do the work (until the revision buffer) */
   workDays: number | null
-  concepts: { total: number; covered: number; proficient: number }
+  /** total, covered and proficient count the concepts in the plan; skipped: optional ones left out */
+  concepts: { total: number; covered: number; proficient: number; skipped: number }
   /** ready: problem sets not done yet whose topics are all covered */
   sets: { done: number; total: number; ready: number }
   mocks: { done: number; goal: number }
@@ -169,6 +173,8 @@ export interface Focus {
 export interface PlanOptions {
   /** minimum block on one course in minutes; 0 turns blocks off (default BLOCK_MIN) */
   blockMin?: number
+  /** leave optional concepts (no problem set or mock exam needs them) out of the work (default true) */
+  skipOptional?: boolean
 }
 
 const conceptWeight = (c: CourseConcept): number => TIER_WEIGHT[c.tier] ?? 1
@@ -241,8 +247,10 @@ function descendantsOf(concepts: CourseConcept[], id: string): string[] {
 }
 
 /** The plan for one course. */
-export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | null): CoursePlan {
+export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | null, opts: PlanOptions = {}): CoursePlan {
   const { course, learner, materials, prep } = snap
+  const ctx = { materials, prep, skipOptional: opts.skipOptional ?? true }
+  const skip = skippedConcepts(course.concepts, ctx)
   const title = (id: string): string => course.concepts.find((c) => c.id === id)?.title ?? id
   const known = new Set(course.concepts.map((c) => c.id))
   const { sets, mocks } = workItems(materials, prep)
@@ -256,6 +264,7 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
   let covered = 0
   let proficient = 0
   for (const c of course.concepts) {
+    if (skip.has(c.id)) continue
     const r = rankOf(learner, c.id)
     if (r >= 1) covered++
     if (r >= 3) proficient++
@@ -310,7 +319,7 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
 
   // learn the concept the exam work needs most (see ordering.ts): it leads to the most topics of the
   // problem sets and mock exams not done yet, and brings one of them closest to solvable
-  const top = rankConcepts(course.concepts, learner, { materials, prep })[0]
+  const top = rankConcepts(course.concepts, learner, ctx)[0]
   if (top) {
     const id = top.concept.id
     const w = top.towards
@@ -338,7 +347,7 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
     examDate: prep.examDate,
     daysLeft,
     workDays,
-    concepts: { total: course.concepts.length, covered, proficient },
+    concepts: { total: course.concepts.length - skip.size, covered, proficient, skipped: skip.size },
     sets: { done: setsDone, total: setsTotal, ready: setPlans.filter((x) => x.kind === 'exercises' && x.readiness === 'solvable').length },
     mocks: { done: mocksDone, goal: prep.mockExams },
     due,
@@ -360,7 +369,7 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
 /** The plan across all courses, the one to work on first at the top. */
 export function studyPlan(snaps: CourseSnapshot[], now: Date, log: unknown = null, opts: PlanOptions = {}): StudyPlan {
   const days = studyDays(log)
-  let courses = snaps.map((s) => planCourse(s, now, days))
+  let courses = snaps.map((s) => planCourse(s, now, days, opts))
   courses.sort((a, b) => b.priority - a.priority || (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999) || a.title.localeCompare(b.title))
   const block = liveBlock(normalizeBlock((log as { block?: unknown } | null)?.block), now)
   const focus = focusOf(courses, block, opts.blockMin ?? BLOCK_MIN)

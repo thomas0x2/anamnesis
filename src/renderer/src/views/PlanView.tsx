@@ -25,6 +25,7 @@ export function usePlanData(): { plan: StudyPlan; snaps: CourseSnapshot[] } | nu
   const materials = useStore(app.materials)
   const courses = useStore(app.courses)
   const blockMin = useStore(app.settings, (s) => normalizeBreakSettings(s.breaks).blockMin)
+  const skipOptional = useStore(app.settings, (s) => s.learning.skipOptional !== false)
   // the block's course changes when the learner switches or spends a while on another course
   const blockCourse = useStore(app.study.log, (l) => l.block?.courseId ?? null)
   const now = useNow(5 * 60_000)
@@ -37,7 +38,7 @@ export function usePlanData(): { plan: StudyPlan; snaps: CourseSnapshot[] } | nu
           // the clock's own copy of the block is newer than the file (saved about once a minute)
           const block = app.study.log.get().block
           const log = block && file && typeof file === 'object' ? { ...file, block } : file
-          if (live) setPlan({ plan: studyPlan(snaps, new Date(), log, { blockMin }), snaps })
+          if (live) setPlan({ plan: studyPlan(snaps, new Date(), log, { blockMin, skipOptional }), snaps })
         })
         .catch(() => live && setPlan(null))
     }, 150)
@@ -45,7 +46,7 @@ export function usePlanData(): { plan: StudyPlan; snaps: CourseSnapshot[] } | nu
       live = false
       clearTimeout(t)
     }
-  }, [app, learner, prep, materials, courses, now, blockMin, blockCourse])
+  }, [app, learner, prep, materials, courses, now, blockMin, skipOptional, blockCourse])
   return plan
 }
 
@@ -152,6 +153,11 @@ function CourseRow({ c, index }: { c: CoursePlan; index: number | null }): React
           <div className="tiny muted">
             {exam}
             {c.perDay !== null && c.pace !== 'done' ? ` · needs ${fmtDuration(c.perDay)} a day${c.perDayParts && fmtParts(c.perDayParts) ? ` (${fmtParts(c.perDayParts)})` : ''} · ${fmtDuration(c.left.total)} of work left` : ''}
+            {c.concepts.skipped > 0 && (
+              <span title="No problem set or mock exam practises these concepts or builds on them, so the plan leaves them out. Turn this off in Settings, Learning.">
+                {` · ${plural(c.concepts.skipped, 'optional concept')} skipped`}
+              </span>
+            )}
           </div>
         </div>
         <span className={`chip ${pace.tone}`} title={pace.help}>

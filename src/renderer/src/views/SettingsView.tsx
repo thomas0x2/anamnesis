@@ -639,6 +639,12 @@ export function SettingsView(): ReactElement {
               </span>
             </span>
           </Row>
+          <Row
+            name="Skip optional concepts"
+            desc="A concept is optional when no problem set or mock exam practises it or builds on it. When on, the plan, daily time, Today and course progress leave optional concepts out and the tutor does not suggest them; you can still learn any of them from the map. Courses with no problem sets or mocks linked to concepts yet keep everything."
+          >
+            <Toggle on={s.learning.skipOptional !== false} onChange={(v) => save({ learning: { skipOptional: v } })} label="Skip optional concepts" />
+          </Row>
           <Row name="Items per practice session">
             <span className="row" style={{ gap: 6 }}>
               <input type="range" min={4} max={16} value={s.learning.practiceItems} onChange={(e) => save({ learning: { practiceItems: Number(e.target.value) } })} />

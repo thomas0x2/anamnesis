@@ -10,6 +10,11 @@
 // 3. Then the course's own order: refreshers (chapter 0) last, core before support before extra, by
 //    chapter, by the order of the course map.
 // Without linked problem sets every value is zero, so the order is simply the course's own order.
+//
+// Optional concepts: a concept that no problem set or mock exam practises (done or not), and that none of
+// the practised ones builds on, is optional. With "Skip optional concepts" on (a setting, on by default)
+// they are never suggested, and the plan and the progress meter leave them out of the work. A course with
+// no set or mock linked to concepts yet has no optional concepts: there is nothing to triage by.
 import { practisedConcepts, workItems, workState } from './exam'
 import { statusRank } from './mastery'
 import type { ConceptTier, CourseConcept, ExamPrep, LearnerModel, Material } from './types'
@@ -18,6 +23,8 @@ import type { ConceptTier, CourseConcept, ExamPrep, LearnerModel, Material } fro
 export interface ExamContext {
   materials: Material[]
   prep: ExamPrep
+  /** leave optional concepts out of the suggestions (see optionalConcepts) */
+  skipOptional?: boolean
 }
 
 /** A problem set or mock exam that is not done yet, with the topics it practises. */
@@ -60,6 +67,31 @@ export function openWork(concepts: CourseConcept[], learner: LearnerModel, ctx: 
   return out
 }
 
+/**
+ * The concepts no problem set or mock exam needs: not practised by any of them (done or not) and not a
+ * prerequisite, directly or not, of one that is. Empty while no set or mock is linked to concepts.
+ */
+export function optionalConcepts(concepts: CourseConcept[], ctx: Pick<ExamContext, 'materials' | 'prep'>): Set<string> {
+  const { sets, mocks } = workItems(ctx.materials, ctx.prep)
+  const byId = new Map(concepts.map((c) => [c.id, c]))
+  const needed = new Set<string>()
+  const stack: string[] = []
+  for (const m of [...sets, ...mocks]) for (const id of practisedConcepts(m, concepts, ctx.prep)) if (byId.has(id)) stack.push(id)
+  if (!stack.length) return new Set()
+  while (stack.length) {
+    const x = stack.pop() as string
+    if (needed.has(x)) continue
+    needed.add(x)
+    for (const r of byId.get(x)?.requires ?? []) if (byId.has(r)) stack.push(r)
+  }
+  return new Set(concepts.filter((c) => !needed.has(c.id)).map((c) => c.id))
+}
+
+/** The optional concepts to leave out: those of optionalConcepts when the context says to skip them, else none. */
+export function skippedConcepts(concepts: CourseConcept[], ctx: ExamContext | null): Set<string> {
+  return ctx?.skipOptional ? optionalConcepts(concepts, ctx) : new Set()
+}
+
 /** Concepts ready to learn: not yet developing, every prerequisite (that the map knows) at least developing. Unordered. */
 export function readyConcepts(concepts: CourseConcept[], learner: LearnerModel): CourseConcept[] {
   const known = new Set(concepts.map((c) => c.id))
@@ -68,7 +100,8 @@ export function readyConcepts(concepts: CourseConcept[], learner: LearnerModel):
 
 /** The concepts ready to learn, best first, with why each is where it is. */
 export function rankConcepts(concepts: CourseConcept[], learner: LearnerModel, ctx: ExamContext | null = null): RankedConcept[] {
-  const ready = readyConcepts(concepts, learner)
+  const skip = skippedConcepts(concepts, ctx)
+  const ready = readyConcepts(concepts, learner).filter((c) => !skip.has(c.id))
   const readyIds = new Set(ready.map((c) => c.id))
   const byId = new Map(concepts.map((c) => [c.id, c]))
   const order = new Map(concepts.map((c, i) => [c.id, i]))

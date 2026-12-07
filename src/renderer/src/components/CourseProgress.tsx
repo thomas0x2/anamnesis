@@ -30,9 +30,10 @@ export function useTopProgress(route: string): TopProgress | null {
   const { course } = useStore(app.courseView)
   const courses = useStore(app.courses)
   const overall = OVERALL_ROUTES.has(route)
+  const skipOptional = useStore(app.settings, (s) => s.learning.skipOptional !== false)
 
   // the open course, straight from its stores, so it moves the moment something changes
-  const mine = useMemo(() => courseProgress({ course, learner, materials, prep }), [course, learner, materials, prep])
+  const mine = useMemo(() => courseProgress({ course, learner, materials, prep }, { skipOptional }), [course, learner, materials, prep, skipOptional])
 
   // the other courses, read from disk on the cross-course screens (they do not change while another is open)
   const now = useNow(5 * 60_000)
@@ -42,12 +43,12 @@ export function useTopProgress(route: string): TopProgress | null {
     let live = true
     void app
       .planSnapshots()
-      .then((snaps: CourseSnapshot[]) => live && setOthers(snaps.filter((s) => s.course.id !== course.id).map(courseProgress)))
+      .then((snaps: CourseSnapshot[]) => live && setOthers(snaps.filter((s) => s.course.id !== course.id).map((s) => courseProgress(s, { skipOptional }))))
       .catch(() => live && setOthers([]))
     return () => {
       live = false
     }
-  }, [app, overall, courses, course.id, now])
+  }, [app, overall, courses, course.id, now, skipOptional])
 
   return useMemo(() => {
     if (overall) {

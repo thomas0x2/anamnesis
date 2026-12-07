@@ -748,7 +748,13 @@ export interface Settings {
     ttsRate: number
     autoSpeak: boolean
   }
-  learning: { desiredRetention: number; practiceItems: number; tutorMode: 'agent' | 'guided' }
+  learning: {
+    desiredRetention: number
+    practiceItems: number
+    tutorMode: 'agent' | 'guided'
+    /** leave out concepts no problem set or mock exam needs: not suggested, not in the plan or progress (ordering.ts) */
+    skipOptional: boolean
+  }
   /** study time and breaks: the tutor suggests a break after workMin minutes of study (see studyTime.ts) */
   breaks: BreakSettings
   onboarded: boolean
@@ -790,7 +796,7 @@ export const DEFAULT_SETTINGS: Settings = {
     ttsRate: 1.05,
     autoSpeak: false
   },
-  learning: { desiredRetention: 0.9, practiceItems: 8, tutorMode: 'agent' },
+  learning: { desiredRetention: 0.9, practiceItems: 8, tutorMode: 'agent', skipOptional: true },
   breaks: DEFAULT_BREAKS,
   onboarded: false
 }

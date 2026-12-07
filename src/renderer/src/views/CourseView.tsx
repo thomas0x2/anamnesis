@@ -27,7 +27,8 @@ export function CourseView(): ReactElement {
   const graph = app.graph
 
   const due = useMemo(() => dueConcepts(learner, now).filter((id) => graph.get(id)), [learner, now, graph])
-  const frontier = useMemo(() => app.nextConcepts(learner).slice(0, 5), [learner, app, materials, prep])
+  const skipOptional = useStore(app.settings, (s) => s.learning.skipOptional !== false)
+  const frontier = useMemo(() => app.nextConcepts(learner).slice(0, 5), [learner, app, materials, prep, skipOptional])
   const learned = useMemo(() => app.course.concepts.filter((c) => statusRank(learner.concepts[c.id]?.status ?? 'unseen') >= 1).map((c) => c.id), [learner, app])
   const here = (sc ? sc.view.get().session.goalConceptId : null) ?? frontier[0] ?? null
   const upcoming = nextDue(learner)

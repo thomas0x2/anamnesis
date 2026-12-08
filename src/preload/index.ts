@@ -73,6 +73,7 @@ const api = {
   codeExpert: (op: unknown) => ipcRenderer.invoke('codeexpert:run', op),
   gitlab: (op: unknown) => ipcRenderer.invoke('gitlab:run', op),
   info: () => ipcRenderer.invoke('app:info'),
+  systemIdleSec: () => ipcRenderer.invoke('app:idle'),
   onBeforeQuit(fn: () => Promise<void>) {
     ipcRenderer.removeAllListeners('app:before-quit')
     ipcRenderer.on('app:before-quit', () => {

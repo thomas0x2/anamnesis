@@ -249,6 +249,7 @@ export class ChatController {
   async send(text: string): Promise<void> {
     const t = text.trim()
     if (!t) return
+    this.app.study.tutorActivity()
     this.add({ id: uid('m_'), kind: 'user', text: t, at: nowIso() })
     const waiting = this.chat.items.find((it): it is ToolItem => it.kind === 'tool' && it.status === 'running' && (CARD_TOOLS.has(it.name) || it.name === 'show_plan') && !!it.callId)
     if (waiting?.name === 'show_plan' && this.running) {

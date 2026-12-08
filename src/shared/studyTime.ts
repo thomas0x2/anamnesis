@@ -66,12 +66,13 @@ export interface BreakClock {
   /** the break running now */
   current: BreakRec | null
   /** auto: counts while you work in a session, the materials or exam prep; running: the learner pressed
-   * Start and every minute counts for the open course, also away from the screen (paper, lectures);
-   * paused: the learner pressed Pause and nothing counts until Start */
+   * Start (or talked to the tutor) and every minute counts for the open course, also in other apps, until
+   * Pause or a long stretch without any activity (Settings, idlePauseMin);
+   * paused: nothing counts until Start */
   mode: TimerMode
 }
 
-/** The learner starts and pauses the timer; nothing counts by itself. */
+/** Started and paused by the learner, or by itself (talking to the tutor starts it, long inactivity pauses it). */
 export type TimerMode = 'running' | 'paused'
 
 export interface StudyLog {
@@ -233,12 +234,14 @@ export function normalizeBreakSettings(raw: Partial<BreakSettings> | null | unde
     shortMin: clamp(Math.round(n(r.shortMin, DEFAULT_BREAKS.shortMin)), 1, 30),
     longEveryMin: longEvery <= 0 ? 0 : clamp(longEvery, 30, 480),
     longMin: clamp(Math.round(n(r.longMin, DEFAULT_BREAKS.longMin)), 5, 90),
-    blockMin: Math.round(n(r.blockMin, DEFAULT_BREAKS.blockMin)) <= 0 ? 0 : clamp(Math.round(n(r.blockMin, DEFAULT_BREAKS.blockMin)), 30, 240)
+    blockMin: Math.round(n(r.blockMin, DEFAULT_BREAKS.blockMin)) <= 0 ? 0 : clamp(Math.round(n(r.blockMin, DEFAULT_BREAKS.blockMin)), 30, 240),
+    idlePauseMin: Math.round(n(r.idlePauseMin, DEFAULT_BREAKS.idlePauseMin)) <= 0 ? 0 : clamp(Math.round(n(r.idlePauseMin, DEFAULT_BREAKS.idlePauseMin)), IDLE_GRACE_MIN + 1, 120),
+    autoStart: r.autoStart !== false
   }
 }
 
 /** Ready-made rhythms the settings offer. */
-export const BREAK_PRESETS: { id: string; label: string; desc: string; s: Omit<BreakSettings, 'enabled' | 'blockMin'> }[] = [
+export const BREAK_PRESETS: { id: string; label: string; desc: string; s: Omit<BreakSettings, 'enabled' | 'blockMin' | 'idlePauseMin' | 'autoStart'> }[] = [
   { id: 'default', label: '50 / 10', desc: '50 minutes of work, 10 off; 25 minutes off every 2.5 hours (the default)', s: { workMin: 50, shortMin: 10, longEveryMin: 150, longMin: 25 } },
   { id: 'short', label: '25 / 5', desc: 'Pomodoro: 25 minutes of work, 5 off; 20 minutes off every 2 hours', s: { workMin: 25, shortMin: 5, longEveryMin: 120, longMin: 20 } },
   { id: 'long', label: '90 / 15', desc: 'long focus blocks: 90 minutes of work, 15 off; 30 minutes off every 3 hours', s: { workMin: 90, shortMin: 15, longEveryMin: 180, longMin: 30 } }
@@ -257,6 +260,24 @@ function applyGap(log: StudyLog, gapSec: number, s: BreakSettings, now: Date): S
   // only gaps within a study day are breaks worth listing; a night away just restarts the clock
   const listed = gapSec < 4 * 3600
   return { ...log, clock, breaks: listed ? [...log.breaks, rec].slice(-MAX_BREAKS) : log.breaks }
+}
+
+// ------------------------------------------------------------ idle
+
+/**
+ * Minutes without any input that still count as study as they pass (reading a page, thinking over a card).
+ * Quiet time beyond this is held back: it counts once the learner does something again, and is dropped
+ * if the timer pauses itself for inactivity, so a forgotten timer does not log study that never happened.
+ */
+export const IDLE_GRACE_MIN = 2
+
+/** What a running timer does with a tick after `idleMs` without input: count it, hold it back, or pause. */
+export type IdleAction = 'count' | 'hold' | 'pause'
+
+export function idleAction(idleMs: number, s: Pick<BreakSettings, 'idlePauseMin'>): IdleAction {
+  if (!s.idlePauseMin) return 'count'
+  if (idleMs >= s.idlePauseMin * 60_000) return 'pause'
+  return idleMs > IDLE_GRACE_MIN * 60_000 ? 'hold' : 'count'
 }
 
 /** Whether this tick counts as study: only while the learner has started the timer, and not during a break. */

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, powerMonitor, protocol, session, shell } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join, normalize, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -272,6 +272,8 @@ function registerIpc(): void {
     if (!op) return { ok: false, signedIn: true, error: 'not a GitLab link' }
     return process.env.ANAMNESIS_FAKE === '1' ? fakeGitLab(op) : runGitLab(op, win)
   })
+  // seconds since the last keyboard or mouse input anywhere on the computer (the study timer's inactivity pause)
+  ipcMain.handle('app:idle', () => powerMonitor.getSystemIdleTime())
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: dataDir(), platform: process.platform, backend: 'electron' }))
 }
 

@@ -895,6 +895,7 @@ export class SessionController {
   async confirmPlan(
     overrides: Record<string, "known" | "teach">,
   ): Promise<void> {
+    this.app.study.tutorActivity();
     const p = this.s.plan;
     if (!p) return;
     const nodeState = { ...p.nodeState };
@@ -1007,6 +1008,7 @@ export class SessionController {
     const it = c.interaction;
     const d = this.draft(step, card);
     if (d.done || d.grading) return;
+    this.app.study.tutorActivity();
     const conf = d.confidence ?? confidence;
     if (conf !== d.confidence) this.setDraft(step, card, { confidence: conf });
     if (payload.kind === "continue" || !it || it.type === "continue") {
@@ -1375,6 +1377,7 @@ export class SessionController {
   async ask(question: string): Promise<void> {
     const q = question.trim();
     if (!q || this.view.get().chatBusy) return;
+    this.app.study.tutorActivity();
     this.patch((s) => ({
       ...s,
       chat: [...s.chat, { role: "user", text: q, at: nowIso() }],

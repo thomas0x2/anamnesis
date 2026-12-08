@@ -4,6 +4,7 @@ import {
   BREAK_AVOID,
   BREAK_IDEAS,
   breaksToday,
+  IDLE_GRACE_MIN,
   daySeries,
   fmtStudy,
   fmtStudyShort,
@@ -36,6 +37,7 @@ const mins = (m: number): string => `${Math.max(0, Math.round(m))} min`
 export function StudyPill(): ReactElement | null {
   const app = useApp()
   const { log, now } = useStudy()
+  const auto = useStore(app.study.autoPaused)
   const st = app.study.status(now)
   const today = totalsSince(log, now, 1).sec
   if (st.current) {
@@ -48,9 +50,17 @@ export function StudyPill(): ReactElement | null {
   }
   const due = st.due && !st.snoozed
   const mode = log.clock.mode
+  const set = app.study.settings
+  const idle = mode === 'paused' ? auto : null
+  const at = (ms: number): string => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   const tip = [
     `Studied today: ${fmtStudy(today)}`,
-    mode === 'running' ? 'Running: every minute counts for the open course until you press Pause' : 'Paused: nothing counts until you press Start',
+    mode === 'running'
+      ? `Running: every minute counts for the open course until you press Pause${set.idlePauseMin ? ` or nothing happens for ${set.idlePauseMin} minutes` : ''}`
+      : idle
+        ? `Paused by itself: nothing happened from ${at(idle.at)} for ${idle.idleMin} minutes (only the first ${IDLE_GRACE_MIN} of them counted)`
+        : 'Paused: nothing counts until you press Start',
+    ...(mode === 'paused' && set.autoStart ? ['Starts again when you talk to the tutor'] : []),
     st.enabled ? `${fmtStudy(st.workMin * 60)} since your last break${st.due ? '' : `; next break in about ${mins(st.dueInMin)}`}` : 'Break suggestions are off (Settings → Learning)',
     'Click to take a break now'
   ].join('\n')
@@ -58,14 +68,14 @@ export function StudyPill(): ReactElement | null {
     <span className={`study-timer ${mode}`}>
       <button className={`study-pill ${due ? 'due' : ''}`} onClick={() => app.study.openOffer()} title={tip} aria-label={`Study time today ${fmtStudy(today)}${mode === 'paused' ? ', paused' : mode === 'running' ? ', timer running' : ''}${due ? ', a break is due' : ''}`}>
         <Icon name="clock" size={13} /> {fmtStudyShort(today)}
-        {mode === 'paused' ? <span className="study-due">paused</span> : due ? <span className="study-due">break</span> : null}
+        {mode === 'paused' ? <span className="study-due">{idle ? 'idle' : 'paused'}</span> : due ? <span className="study-due">break</span> : null}
       </button>
       {mode === 'running' ? (
         <button className="study-toggle on" onClick={() => app.study.pauseTimer()} title="Pause: stop counting until you press Start" aria-label="Pause the study timer">
           <Icon name="pause" size={12} />
         </button>
       ) : (
-        <button className="study-toggle" onClick={() => app.study.startTimer()} title="Start: count every minute for the open course until you press Pause, in the app or away from it (Code Expert, notebooks, paper, lectures)" aria-label="Start the study timer">
+        <button className="study-toggle" onClick={() => app.study.startTimer()} title={`Start: count every minute for the open course until you press Pause, in the app or away from it (Code Expert, notebooks, paper, lectures)${set.idlePauseMin ? `. Pauses by itself after ${set.idlePauseMin} minutes without any keyboard or mouse activity` : ''}`} aria-label="Start the study timer">
           <Icon name="play" size={12} />
         </button>
       )}

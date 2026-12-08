@@ -19,7 +19,7 @@ function setup() {
     graph: { get: () => null, title: (id: string) => id },
     state: { get: () => ({ learner: { concepts: {}, profile: [] } }) },
     cheatsheet: { get: () => ({ rules: { allowed: 'no' }, items: [] }) },
-    study: { settings: { enabled: false }, agentNote: () => null },
+    study: { settings: { enabled: false }, agentNote: () => null, tutorActivity: () => {} },
     exam: { get: () => null },
     materials: { get: () => [] },
     recordCard: () => {},

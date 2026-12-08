@@ -176,6 +176,9 @@ export function useDictation(
   const toggle = async (): Promise<void> => {
     if (phase === "working") return;
     if (phase === "idle") {
+      // dictating to the tutor counts as talking to it (starts a paused study timer)
+      const route = app.ui.get().route.name;
+      if (route === "session" || route === "chat") app.study.tutorActivity();
       try {
         if (liveProv) await startLive(liveProv);
         else {

@@ -17,6 +17,7 @@ import {
   normalizeMapOutput,
   pageLabel,
   removeMaterial,
+  requeueAll,
   titleFromFile
 } from '../../src/shared/courseMap'
 import { CourseGraph } from '../../src/shared/graph'
@@ -219,6 +220,27 @@ describe('extending a course map', () => {
     const merged = buildCourse(numcs, out.ext)
     expect(merged.concepts.length).toBe(numcs.concepts.length)
     expect(merged.concepts.find((c) => c.id === 'barycentric')?.exercises).toHaveLength(1)
+  })
+
+  it('queues every material again for a rebuild, script and slides first, skipped files left alone', () => {
+    const done = { status: 'mapped' as const, chunksDone: 3, chunksTotal: 3, mappedAt: NOW, added: ['a'], linked: ['b'] }
+    const items: Material[] = [
+      { ...material('Serie10', 4, 0, 'exercises'), ...done },
+      { ...material('Teil10', 12, 0), ...done },
+      { ...material('Serie2', 4, 0, 'exercises'), status: 'error', error: 'x', retryable: true },
+      { ...material('Teil2', 17, 0), ...done },
+      { ...material('FS25', 8, 0, 'exam'), ...done },
+      { ...material('old', 8, 0, 'notes'), status: 'skipped' },
+      { ...material('script', 96, 0, 'script'), ...done }
+    ]
+    const out = requeueAll(items, false)
+    expect(out.map((m) => m.id)).toEqual(['script', 'Teil2', 'Teil10', 'Serie2', 'Serie10', 'FS25', 'old'])
+    for (const m of out.filter((x) => x.id !== 'old')) {
+      expect(m).toMatchObject({ status: 'queued', chunksDone: 0, chunksTotal: 0, error: null, retryable: false, added: [], linked: [], mappedAt: null })
+    }
+    expect(out.find((m) => m.id === 'old')?.status).toBe('skipped')
+    // a built-in course's own script is never read again
+    expect(requeueAll(items, true).find((m) => m.id === 'script')?.status).toBe('mapped')
   })
 
   it('keeps concepts the learner worked on, or that others build on, when their material is removed', () => {

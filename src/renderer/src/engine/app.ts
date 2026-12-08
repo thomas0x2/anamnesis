@@ -2,7 +2,7 @@
 // rewards, routing and the active session. Each course keeps its own learner model; the learner's
 // profile (how they like to learn) is shared by all courses.
 import numcsJson from '@courses/numcs/course.json'
-import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, slug } from '@shared/courseMap'
+import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, requeueAll, slug } from '@shared/courseMap'
 import { planCourse, REVIEW_MIN, type CourseSnapshot } from '@shared/scheduler'
 import { MAX_REVIEWS, optionalConcepts, reviewCap } from '@shared/ordering'
 import { emptyCheatsheet, normalizeCheatItem, normalizeCheatsheet, normalizeRules, type CheatItem, type CheatRules, type Cheatsheet } from '@shared/cheatsheet'
@@ -566,6 +566,21 @@ export class AppController {
     await this.backend.writeJson(`courses/${this.courseId}/map`, this.ext)
     this.rebuildCourse()
     this.patchMaterial(id, { status: 'queued', chunksDone: 0, chunksTotal: 0, error: null, retryable: false, added: [], linked: [] })
+    await this.saveMaterials()
+    void this.processQueue()
+  }
+
+  /**
+   * Throw the course map away and build it again from every material (for when a wrong file got mapped). Concepts
+   * get new ids, so what the tutor recorded on the old ones no longer shows; problem sets and mock exams stay.
+   * Not while a file is being read: stop it first.
+   */
+  async rebuildMap(): Promise<void> {
+    if (this.job.get() || this.queueRunning) return
+    this.ext = emptyExtension()
+    await this.backend.writeJson(`courses/${this.courseId}/map`, this.ext)
+    this.rebuildCourse()
+    this.materials.set((xs) => requeueAll(xs, BUILTIN_COURSES.some((c) => c.id === this.courseId)))
     await this.saveMaterials()
     void this.processQueue()
   }

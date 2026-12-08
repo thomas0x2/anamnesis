@@ -27,6 +27,8 @@ export function MaterialsView(): ReactElement {
   const job = useStore(app.job)
   const { course } = useStore(app.courseView)
   const [editing, setEditing] = useState(false)
+  const [rebuild, setRebuild] = useState(false)
+  const building = !!job || items.some((m) => m.status === 'queued' || m.status === 'indexing' || m.status === 'mapping')
   const desktop = app.backend.kind === 'electron'
   const meta = app.meta
   const sorted = [...items].sort((a, b) => MATERIAL_KINDS.indexOf(a.kind) - MATERIAL_KINDS.indexOf(b.kind) || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }))
@@ -51,6 +53,16 @@ export function MaterialsView(): ReactElement {
           {!course.builtin && (
             <button className="btn ghost" onClick={() => setEditing(true)}>
               Course details
+            </button>
+          )}
+          {items.length > 0 && (
+            <button
+              className="btn ghost"
+              disabled={building}
+              onClick={() => setRebuild(true)}
+              title={building ? 'Wait until the files being read are done, or stop them' : 'Throw the course map away and map every file again'}
+            >
+              <Icon name="refresh" size={15} /> Rebuild map
             </button>
           )}
           {desktop && (
@@ -91,6 +103,35 @@ export function MaterialsView(): ReactElement {
         )}
       </div>
 
+      {rebuild && (
+        <Modal onClose={() => setRebuild(false)} width={520} label="Rebuild map">
+          <div className="stack" style={{ gap: 14 }}>
+            <h2>Rebuild the course map?</h2>
+            <p className="small">
+              The map is thrown away and all {plural(items.filter((m) => m.status !== 'skipped').length, 'file')} are read and mapped again, slides and
+              script first, then problem sets and exams. Use it when a wrong file got mapped.
+            </p>
+            <p className="small muted">
+              Concepts get new ids, so what the tutor recorded on the old concepts will no longer show. Your problem sets, mock exams and checked solutions
+              stay. Mapping every file again uses the AI as much as adding them did.
+            </p>
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn ghost" onClick={() => setRebuild(false)}>
+                Cancel
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  setRebuild(false)
+                  void app.rebuildMap()
+                }}
+              >
+                Rebuild map
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {editing && meta && <CourseDialog meta={meta} onClose={() => setEditing(false)} />}
     </div>
   )

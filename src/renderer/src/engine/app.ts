@@ -210,6 +210,8 @@ export class AppController {
   private savedProfile = ''
   /** the open course as the build code sees it */
   private host: CourseHost
+  /** bumps when the open course is being left, so its builds stop at once (not only when the next course is open) */
+  private hostGen = 0
   private tasksMapping = false
   private tasksAgain = false
   private taskMapFailedAt = 0
@@ -430,7 +432,8 @@ export class AppController {
     await this.leaveCurrent()
     this.session.set(null)
     await this.flush()
-    this.queueCancel = this.job.get()?.materialId ?? null
+    // the course being left stops building now: its material stays half done and picks up in the background
+    this.hostGen++
     if (this.mapRequest) void this.backend.cancel(this.mapRequest)
     await this.saveSettings({ activeCourse: id })
     // the background lets the course go first, so only one side writes its files
@@ -639,7 +642,12 @@ export class AppController {
       if (host.alive()) {
         this.job.set(null)
         void this.mapActiveTasks()
-      } else void this.processQueue()
+      } else if (this.host !== host) {
+        // the course was switched while it built: the course now open builds its own queue. Only once its host is in
+        // place, or this would run the dead host again and again without a pause and freeze the app; until then
+        // openCourse starts the queue itself.
+        void this.processQueue()
+      }
     }
   }
 
@@ -674,13 +682,14 @@ export class AppController {
   private makeHost(courseId: string): CourseHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const app = this
+    const gen = this.hostGen
     return {
       courseId,
       builtin: BUILTIN_COURSES.some((c) => c.id === courseId),
       get script() {
         return app.script
       },
-      alive: () => courseId === app.courseId,
+      alive: () => gen === app.hostGen && courseId === app.courseId,
       cancelled: (id) => app.queueCancel === id,
       onStart: () => {
         app.queueCancel = null

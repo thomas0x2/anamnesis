@@ -344,6 +344,20 @@ async function coursesFlow(page) {
   const pointsAfter = (await page.locator('.points').textContent())?.trim()
   if (pointsAfter !== pointsBefore) throw new Error(`switching back changed the points: ${pointsBefore} -> ${pointsAfter}`)
   step('switching back to the first course keeps its progress')
+  // switching away while the open course maps a long queue (as after Rebuild map) must not freeze the app
+  for (let i = 10; i < 40; i++) writeFileSync(join(folder, `${i}-Queue.pdf`), makePdf([`Queue slide ${i}: observers`, `Queue slide ${i}b: controllers`]))
+  for (let round = 0; round < 8; round++) {
+    await page.locator('.course-btn').click()
+    await page.getByRole('menuitemradio', { name: /Fixture Systems|FS/ }).click()
+    await page.locator('.course-btn', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
+    await page.waitForTimeout(100 + round * 90)
+    await page.locator('.course-btn').click()
+    await page.getByRole('menuitemradio', { name: /NumCS/ }).click()
+    await page.locator('.course-btn', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
+    const alive = await Promise.race([page.evaluate(() => new Promise((r) => setTimeout(() => r(true), 0))), new Promise((r) => setTimeout(() => r(false), 5000))])
+    if (!alive) throw new Error('the app froze after switching course while the other course was mapping')
+  }
+  step('switching course while the other one maps its queue keeps the app responsive')
 }
 let shotN = 0
 const seenKinds = new Set()

@@ -12,6 +12,7 @@ import type {
   Material,
   MaterialKind
 } from './types'
+import { MATERIAL_KINDS } from './types'
 import { truncate } from './util'
 
 // ---------------------------------------------------------------- materials
@@ -512,6 +513,22 @@ export function removeMaterial(ext: CourseExtension, materialId: string, keep: (
   const chapters = ext.chapters.filter((c) => used.has(c.number))
   const done = Object.fromEntries(Object.entries(ext.done ?? {}).filter(([id]) => id !== materialId))
   return { version: 1, chapters, concepts, patches, ...(Object.keys(done).length ? { done } : {}) }
+}
+
+/**
+ * Materials ready to build a course map again from scratch: in reading order (script and slides first, so problem
+ * sets and exams link into concepts that exist; by file name within a kind), every file queued with what it added
+ * before forgotten. Files the learner skipped stay skipped; the built-in script is never re-read.
+ */
+export function requeueAll(items: Material[], builtin: boolean): Material[] {
+  const rank = (m: Material): number => MATERIAL_KINDS.indexOf(m.kind)
+  return [...items]
+    .sort((a, b) => rank(a) - rank(b) || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }))
+    .map((m) =>
+      m.status === 'skipped' || (builtin && m.id === 'script')
+        ? m
+        : { ...m, status: 'queued' as const, chunksDone: 0, chunksTotal: 0, error: null, retryable: false, added: [], linked: [], mappedAt: null }
+    )
 }
 
 /** All page ranges of a concept: its main range first, then other sources. */

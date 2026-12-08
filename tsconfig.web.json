@@ -36,6 +36,7 @@
     "src/shared/**/*",
     "src/preload/api.d.ts",
     "tests/unit/chatInterrupt.test.ts",
-    "tests/unit/sideLesson.test.ts"
+    "tests/unit/sideLesson.test.ts",
+    "tests/unit/studyIdle.test.ts"
   ]
 }

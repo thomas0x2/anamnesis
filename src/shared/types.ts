@@ -792,9 +792,13 @@ export interface BreakSettings {
   longMin: number
   /** once started, the plan keeps you on a course for at least this many minutes; 0 = no blocks */
   blockMin: number
+  /** the running timer pauses by itself after this many minutes without any activity; 0 = never */
+  idlePauseMin: number
+  /** the timer starts by itself when the learner talks to the tutor (writes, answers a card, dictates) */
+  autoStart: boolean
 }
 
-export const DEFAULT_BREAKS: BreakSettings = { enabled: true, workMin: 50, shortMin: 10, longEveryMin: 150, longMin: 25, blockMin: 90 }
+export const DEFAULT_BREAKS: BreakSettings = { enabled: true, workMin: 50, shortMin: 10, longEveryMin: 150, longMin: 25, blockMin: 90, idlePauseMin: 15, autoStart: true }
 
 export const DEFAULT_SETTINGS: Settings = {
   activeCourse: 'numcs',
@@ -932,6 +936,8 @@ export interface Backend {
   /** ends the audio and resolves with the final text */
   liveSttStop?(id: string): Promise<{ ok: true; text: string } | { ok: false; error: string; text: string }>
   liveSttCancel?(id: string): Promise<void>
+  /** Desktop only: seconds since the last keyboard or mouse input anywhere on the computer, not just in the app. */
+  systemIdleSec?(): Promise<number>
   /** Electron only: run `fn` (save everything) before the window closes. */
   onBeforeQuit?(fn: () => Promise<void>): void
 }

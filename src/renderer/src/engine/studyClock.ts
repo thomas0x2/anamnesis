@@ -1,11 +1,13 @@
-// The study clock: counts study time only while the learner has started it (Start / Pause next to the
-// clock in the top bar), runs breaks, and tells the tutor when one is due. One log for all courses: study-time.json in the data folder.
+// The study clock: counts study time only while the timer runs (Start / Pause next to the clock in the top
+// bar; talking to the tutor starts it and a long stretch without any activity pauses it), runs breaks, and tells the tutor when one is due. One log for all courses: study-time.json in the data folder.
 import {
   accrue,
   backFromBreakNote,
   breakNote,
   breakStatus,
   countsNow,
+  idleAction,
+  IDLE_GRACE_MIN,
   setTimerMode,
   switchBlock,
   emptyStudyLog,
@@ -59,6 +61,15 @@ export class StudyClock {
   /** notes for the tutor that go with its next tool result (back from a break) */
   private notes: string[] = []
   private loaded = false
+  /** the last keyboard, mouse or tutor activity in the app (ms) */
+  private lastInputAt = Date.now()
+  /** the computer's own idle time at the last poll (ms; desktop only), null when unknown */
+  private systemIdleMs: number | null = null
+  private polling = false
+  /** quiet time held back (see IDLE_GRACE_MIN) and what it counts toward */
+  private held: { sec: number; ctx: StudyContext } | null = null
+  /** the timer paused itself for inactivity; shown in the top bar until it runs again */
+  readonly autoPaused: Store<{ at: number; idleMin: number } | null> = createStore<{ at: number; idleMin: number } | null>(null)
 
   constructor(private app: AppController) {}
 
@@ -78,11 +89,57 @@ export class StudyClock {
     if (cur && Date.now() - Date.parse(cur.startedAt) > (cur.plannedMin + 30) * 60_000) this.finishBreak(false)
   }
 
-  /** Tick. Browser and Electron alike. Only Start and Pause decide whether time counts. */
+  /** Tick. Browser and Electron alike. Any input in the window counts as activity (the inactivity pause). */
   start(): void {
     if (this.timer || typeof window === 'undefined') return
     this.lastTick = Date.now()
+    this.lastInputAt = Date.now()
+    const active = (): void => {
+      this.lastInputAt = Date.now()
+    }
+    for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focus']) window.addEventListener(ev, active, { passive: true, capture: true })
     this.timer = setInterval(() => this.onTick(), TICK_MS)
+  }
+
+  /** How long nothing has happened: no input in the app, and on the desktop none anywhere on the computer
+   * (work in Code Expert, a notebook or a PDF viewer keeps the timer going). */
+  idleMs(t = Date.now()): number {
+    const local = Math.max(0, t - this.lastInputAt)
+    return this.systemIdleMs === null ? local : Math.min(local, this.systemIdleMs)
+  }
+
+  private pollSystemIdle(): void {
+    const f = this.app.backend.systemIdleSec
+    if (!f || this.polling) return
+    this.polling = true
+    f.call(this.app.backend)
+      .then((sec) => {
+        this.systemIdleMs = typeof sec === 'number' && Number.isFinite(sec) ? sec * 1000 : null
+      })
+      .catch(() => {
+        this.systemIdleMs = null
+      })
+      .finally(() => {
+        this.polling = false
+      })
+  }
+
+  /** Credit the held-back quiet time: the learner turned out to be there. */
+  private flushHeld(now = new Date()): void {
+    const h = this.held
+    this.held = null
+    if (!h || h.sec <= 0) return
+    this.log.set((l) => accrue(l, h.ctx, h.sec, now, this.settings))
+    this.dirty = true
+    this.scheduleSave()
+  }
+
+  /** The learner talked to the tutor (wrote, answered a card, started dictating): activity, and the timer
+   * starts if it was paused (unless that is turned off in Settings). */
+  tutorActivity(): void {
+    this.lastInputAt = Date.now()
+    if (!this.loaded || this.log.get().clock.current) return
+    if (this.mode === 'paused' && this.settings.autoStart) this.startTimer()
   }
 
   /** What the running timer counts toward: the tutor session on screen, else the open course. */
@@ -112,12 +169,22 @@ export class StudyClock {
     this.lastTick = t
     if (!this.loaded) return
     const clock = this.log.get().clock
+    this.pollSystemIdle()
     if (countsNow(clock.mode, !!clock.current)) {
-      const ctx = this.context()
-      const now = new Date(t)
-      this.log.set((l) => accrue(l, ctx, dt / 1000, now, this.settings))
-      this.dirty = true
-      this.scheduleSave()
+      const idle = this.idleMs(t)
+      const act = idleAction(idle, this.settings)
+      if (act === 'pause') this.autoPause(idle)
+      else {
+        const ctx = this.context()
+        const now = new Date(t)
+        if (act === 'hold') this.held = { sec: (this.held?.sec ?? 0) + dt / 1000, ctx }
+        else {
+          this.flushHeld(now)
+          this.log.set((l) => accrue(l, ctx, dt / 1000, now, this.settings))
+          this.dirty = true
+          this.scheduleSave()
+        }
+      }
     }
     // a running break that the learner forgot about ends by itself well after its time
     const cur = this.log.get().clock.current
@@ -150,14 +217,27 @@ export class StudyClock {
     return this.log.get().clock.mode
   }
 
-  /** Start: every minute counts for the open course (or the tutor session on screen) until Pause, whatever you do. */
+  /** Start: every minute counts for the open course (or the tutor session on screen) until Pause, or until
+   * nothing has happened for a long while (Settings → Study time and breaks). */
   startTimer(): void {
     this.lastTick = Date.now()
+    this.lastInputAt = Date.now()
+    this.held = null
+    this.autoPaused.set(null)
     this.commit((l) => setTimerMode(l, 'running'))
   }
 
   /** Pause: nothing counts until Start. */
   pauseTimer(): void {
+    this.flushHeld()
+    this.autoPaused.set(null)
+    this.commit((l) => setTimerMode(l, 'paused'))
+  }
+
+  /** Nothing happened for the set time: pause, and drop the quiet time after the first few minutes of it. */
+  private autoPause(idleMs: number): void {
+    this.held = null
+    this.autoPaused.set({ at: Date.now() - idleMs, idleMin: Math.max(IDLE_GRACE_MIN, Math.round(idleMs / 60_000)) })
     this.commit((l) => setTimerMode(l, 'paused'))
   }
 
@@ -190,6 +270,7 @@ export class StudyClock {
 
   beginBreak(o: BreakOffer): void {
     this.offer.set(null)
+    this.flushHeld()
     this.commit((l) => startBreak(l, { kind: o.kind, minutes: o.minutes, source: o.source }, new Date()))
   }
 

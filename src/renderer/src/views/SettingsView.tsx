@@ -10,7 +10,7 @@ import { pct } from '../lib/format'
 import { speak, transcriber, voices } from '../voice/voice'
 import { GEMINI_STT, LOCAL_STT_FALLBACK } from '@shared/stt'
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_STT, OPENAI_LIVE_MODEL, OPENAI_LIVE_STT, liveProvider } from '@shared/liveStt'
-import { BREAK_PRESETS, normalizeBreakSettings } from '@shared/studyTime'
+import { BREAK_PRESETS, IDLE_GRACE_MIN, normalizeBreakSettings } from '@shared/studyTime'
 
 export const STT_MODELS: { id: string; label: string }[] = [
   { id: 'onnx-community/whisper-tiny.en', label: 'Tiny, English only (fastest, ~40 MB)' },
@@ -767,6 +767,23 @@ function BreakSettingsPanel({ s, save }: { s: Settings; save: (patch: Parameters
         </select>
       </Row>
       {b.longEveryMin > 0 && slider('Long break', 'longMin', 10, 45, 5)}
+      <Row
+        name="Pause when inactive"
+        desc={`The running timer pauses by itself after this long without any keyboard or mouse activity, so a forgotten timer does not count time you were away. Quiet minutes after the first ${IDLE_GRACE_MIN} only count once you are active again. In the desktop app, work in other apps (Code Expert, a PDF viewer) counts as activity.`}
+      >
+        <select className="select" style={{ width: 140 }} aria-label="Pause when inactive" value={b.idlePauseMin} onChange={(e) => save({ breaks: { idlePauseMin: Number(e.target.value) } })}>
+          {[...new Set([0, 5, 10, 15, 20, 30, 45, 60, b.idlePauseMin])]
+            .sort((x, y) => x - y)
+            .map((m) => (
+              <option key={m} value={m}>
+                {m === 0 ? 'never' : `after ${m} min`}
+              </option>
+            ))}
+        </select>
+      </Row>
+      <Row name="Start when you talk to the tutor" desc="A paused timer starts by itself when you write to the tutor, answer a card or start dictating. Start and Pause in the top bar still work as before.">
+        <Toggle on={b.autoStart} onChange={(v) => save({ breaks: { autoStart: v } })} label="Start when you talk to the tutor" />
+      </Row>
       <Row
         name="Stay with one course for"
         desc="Once you start on a course, the plan keeps it first for at least this long, even if another course becomes a little more urgent. Each switch costs a warm-up, so courses are spaced across blocks and days instead of flipping within an hour."

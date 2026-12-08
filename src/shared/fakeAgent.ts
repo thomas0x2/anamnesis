@@ -110,10 +110,58 @@ export class FakeAgentHost {
     const r = ask
       ? await this.tool(chatId, run, 'ask', { kind: c.kind, title: c.title ?? null, blocks: c.blocks, interaction: c.interaction, speech: c.speech ?? null, nodeId: c.nodeId ?? null, item })
       : await this.tool(chatId, run, 'explain', { title: c.title ?? null, blocks: c.blocks, speech: c.speech ?? null, nodeId: c.nodeId ?? null })
+    // the learner paused this card to ask something: a side lesson, then wait until they resume and answer it
+    const paused = /to ask you: "([\s\S]*?)"\. This opens a side lesson/.exec(r.text)?.[1]
+    if (paused !== undefined) return this.sideLesson(chatId, run, paused)
     const wrote = /learner wrote(?: instead)?: "([\s\S]*?)"/i.exec(r.text)?.[1]
     if (wrote) await this.say(chatId, run, `Good question. Think about what stays the same for every $j$. *(demo tutor; you asked: ${wrote.slice(0, 80)})* `)
     // the learner wrote while the card was on its way: it was not shown, so show it again after the answer
     if (/^This card was not shown/.test(r.text)) await this.card(chatId, run, c, item)
+  }
+
+  /** A side lesson on the learner's question: a worked card, follow-ups, then wait until they resume the paused card. */
+  private async sideLesson(chatId: string, run: Run, question: string): Promise<void> {
+    await this.say(chatId, run, `Good question, let us go through it properly. *(demo tutor; you asked: ${question.slice(0, 80)})* `)
+    const card = (n: number) => ({
+      title: n ? 'One more angle' : 'The idea, step by step',
+      blocks: [
+        { type: 'text', md: 'Write the quantity twice, once with step $h$ and once with $h/2$:' },
+        { type: 'equation', latex: 'A(h) = A + c\\,h^2 + O(h^4), \\qquad A(h/2) = A + \\tfrac{c}{4}\\,h^2 + O(h^4)' },
+        { type: 'text', md: 'Combining them so that the $h^2$ terms cancel leaves the true value plus a smaller error. *(demo tutor)*' }
+      ],
+      speech: null,
+      nodeId: null
+    })
+    let r = await this.tool(chatId, run, 'explain', card(0))
+    let n = 0
+    for (;;) {
+      const more = /In the side lesson, the learner wrote: "([\s\S]*?)"/.exec(r.text)?.[1]
+      if (more === undefined) break
+      await this.say(chatId, run, `Here is that from another side. *(demo tutor; you asked: ${more.slice(0, 80)})* `)
+      r = await this.tool(chatId, run, 'explain', card(++n))
+    }
+    if (!/closed the side lesson/.test(r.text)) await this.say(chatId, run, 'That is the core of it. Ask more, or press Resume to go back to your card. ')
+    // like a real tutor, end the turn here; the app tells us when the learner resumed and answered
+    run.emit({ chatId, type: 'status', status: 'idle' })
+    for (;;) {
+      const msg = await this.nextMessage(run)
+      if (/^\[After the side lesson|^\[The learner closed the side lesson/.test(msg)) break
+      const more = /In the side lesson, the learner wrote: "([\s\S]*?)"/.exec(msg)?.[1] ?? msg
+      run.emit({ chatId, type: 'status', status: 'thinking' })
+      await this.say(chatId, run, `Sure. *(demo tutor; you asked: ${more.slice(0, 80)})* `)
+      run.emit({ chatId, type: 'status', status: 'idle' })
+    }
+    run.emit({ chatId, type: 'status', status: 'thinking' })
+    await this.say(chatId, run, 'Welcome back, on we go. ')
+  }
+
+  /** The next message the app sends while this turn waits (it queues up because the turn is still running). */
+  private async nextMessage(run: Run): Promise<string> {
+    while (!run.queue.length) {
+      if (run.stopped) throw new Error('stopped')
+      await this.sleep(50)
+    }
+    return run.queue.shift() as string
   }
 
   private async turn(chatId: string, run: Run, text: string): Promise<void> {

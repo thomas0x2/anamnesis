@@ -1,8 +1,9 @@
 // The learning session: a stream of interactive cards, the plan tree, side questions and the results.
+import { cardGist, itemIndexOf, itemsReached, resumeLabel, stepsByItem } from '@shared/detour'
 import { masteryMean } from '@shared/mastery'
 import { waitingCards } from '../lib/waiting'
 import { cardRetrievability } from '@shared/fsrs'
-import type { CardResponse, PlanNodeState, Session, StepRecord } from '@shared/types'
+import type { Card, CardResponse, PlanNodeState, Session, StepRecord } from '@shared/types'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Blocks } from '../components/Blocks'
 import { CardView, type PredictionRef } from '../components/CardView'
@@ -140,6 +141,7 @@ function AgentStatusOf({ cc }: { cc: ChatController }): ReactElement | null {
 function AgentComposer({ cc, onSend }: { cc: ChatController; onSend: () => void }): ReactElement {
   const [text, setText] = useState('')
   const waiting = useStore(cc.view, (v) => v.chat.items.some((it) => it.kind === 'tool' && it.status === 'running' && (it.name === 'ask' || it.name === 'explain' || it.name === 'show_plan')))
+  const detour = useStore(cc.cards.view, (v) => !!v.session.detour)
   const send = (): void => {
     const t = text.trim()
     if (!t) return
@@ -150,8 +152,39 @@ function AgentComposer({ cc, onSend }: { cc: ChatController; onSend: () => void 
   return (
     <div className="chat-composer">
       <div className="chat-composer-inner">
-        <Composer value={text} onChange={setText} onSend={send} placeholder={waiting ? 'Answer in the card, or ask the tutor anything here…' : 'Message the tutor…'} />
+        <ResumeBar cc={cc} />
+        <Composer value={text} onChange={setText} onSend={send} placeholder={detour ? 'Ask a follow-up…' : waiting ? 'Answer in the card, or ask the tutor anything here (the card waits)…' : 'Message the tutor…'} />
       </div>
+    </div>
+  )
+}
+
+/** While a side lesson is open: what is paused, and the way back to it. */
+function ResumeBar({ cc }: { cc: ChatController }): ReactElement | null {
+  const s = useStore(cc.cards.view, (v) => v.session)
+  const d = s.detour
+  if (!d) return null
+  const rec = d.step !== null ? s.steps[d.step] : undefined
+  const card = rec?.step.cards[d.card]
+  const answered = !!rec?.responses[d.card]
+  const item = rec && s.queue.length ? itemIndexOf(rec, s.queue) : -1
+  const gist = cardGist(card, 90)
+  const label = !card || answered ? 'Back to the session' : item >= 0 ? `Back to item ${item + 1}` : resumeLabel(card, false)
+  return (
+    <div className="resume-bar" role="region" aria-label="Side lesson">
+      <span className="resume-bar-mark">Side lesson</span>
+      <span className="resume-bar-text">
+        {card && !answered ? (
+          <>
+            Paused: <Markdown text={gist} inline />
+          </>
+        ) : (
+          'Ask as much as you like; the session waits.'
+        )}
+      </span>
+      <button type="button" className="btn sm primary" onClick={() => void cc.resume()} title="Close the side lesson and go back to where you left off">
+        <Icon name="arrow" size={14} /> {label}
+      </button>
     </div>
   )
 }
@@ -198,7 +231,7 @@ function SessionHeader({ sc, v, cc, onChat }: { sc: SessionController; v: View; 
             : 'Mixed practice'
           : 'Spaced review'
   const eyebrow = s.type === 'learn' ? `Learn · Chapter ${app.graph.get(s.goalConceptId ?? '')?.chapter ?? ''}` : s.type === 'chat' ? 'Tutor' : s.type === 'practice' ? 'Practice' : 'Review'
-  const items = s.steps.filter((r) => r.target).length
+  const items = itemsReached(s.steps, s.queue)
   return (
     <div className="session-head">
       <button className="btn icon ghost" onClick={() => app.go({ name: 'course' })} title="Leave (the session stays open)">
@@ -258,6 +291,7 @@ function SessionHeader({ sc, v, cc, onChat }: { sc: SessionController; v: View; 
 
 // ------------------------------------------------------------ card stream
 function stepLabel(app: ReturnType<typeof useApp>, s: Session, rec: StepRecord, si: number, agent: boolean): string {
+  if (agent && rec.side) return 'Side lesson'
   switch (rec.phase) {
     case 'probe':
       return agent ? 'Probe' : `Probe${s.steps.filter((r, i) => r.phase === 'probe' && i <= si).length > 1 ? ' · round 2' : ''}`
@@ -274,8 +308,10 @@ function stepLabel(app: ReturnType<typeof useApp>, s: Session, rec: StepRecord, 
     case 'chat':
       return ''
     default: {
+      if (agent && rec.side) return 'Side lesson'
       if (agent && !rec.target) return ''
-      const idx = s.steps.filter((r, i) => r.target && i <= si).length
+      const found = itemIndexOf(rec, s.queue)
+      const idx = found >= 0 ? found + 1 : s.steps.filter((r, i) => r.target && i <= si).length
       const t = rec.target
       return `Item ${idx}${t ? ` · ${app.graph.title(t.conceptId)} · L${t.level} ${LEVEL_LABEL[t.level]}${t.mode === 'relearn' ? ' · relearn' : ''}` : ''}`
     }
@@ -321,6 +357,12 @@ function Stream({ sc, v, cc, expanded, toggle }: { sc: SessionController; v: Vie
     if (v.planReview && rec.phase === 'teach' && !s.plan?.confirmed) return
     const visible = si < cursor.step ? rec.step.cards.length : Math.min(cursor.card + 1, rec.step.cards.length)
     if (!visible) return
+    // a card paused for a side lesson: a marker in its place; it comes back below when the learner resumes
+    if (cc && (rec.resumedTo !== undefined || (s.detour && s.detour.step === si && !rec.responses[s.detour.card]))) {
+      out.push(<PausedMarker key={`p${rec.id}`} card={rec.step.cards[s.detour?.step === si ? s.detour.card : 0]} resumed={rec.resumedTo !== undefined} />)
+      lastLabel = ''
+      return
+    }
     const label = stepLabel(app, s, rec, si, !!cc)
     if (label && (!cc || label !== lastLabel))
       out.push(
@@ -378,12 +420,39 @@ function Stream({ sc, v, cc, expanded, toggle }: { sc: SessionController; v: Vie
     else if (v.error) out.push(<ErrorCard key="err" sc={sc} v={v} />)
     else if (streaming && pastEnd) out.push(<CardPreview key={`pv${streaming.id}`} it={streaming} />)
     else if (v.status && pastEnd) out.push(<Thinking key="thinking" sc={sc} v={v} />)
+    else if (v.status) out.push(<TutorBusy key="busy" label={v.status.label} />)
     return <>{out}</>
   }
   if (v.planReview && s.plan) out.push(<PlanReview key="plan-review" sc={sc} v={v} />)
   else if (v.error) out.push(<ErrorCard key="err" sc={sc} v={v} />)
   else if ((cur && cur.pending && cursor.card >= cur.step.cards.length) || (pastEnd && s.phase !== 'done') || (pastEnd && v.status)) out.push(<Thinking key="thinking" sc={sc} v={v} />)
   return <>{out}</>
+}
+
+function PausedMarker({ card, resumed }: { card: Card | undefined; resumed: boolean }): ReactElement {
+  return (
+    <div className="paused-marker">
+      <Icon name="pause" size={14} />
+      <span>
+        {resumed ? 'Paused here for your question, continued below: ' : 'Paused for your question: '}
+        <Markdown text={cardGist(card, 90)} inline />
+      </span>
+    </div>
+  )
+}
+
+/** The tutor is working while an earlier card is still open: a quiet line at the bottom, so it never looks stuck. */
+function TutorBusy({ label }: { label: string }): ReactElement {
+  return (
+    <div className="agent-typing tutor-busy" role="status">
+      <span className="dots" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </span>
+      {label}
+    </div>
+  )
 }
 
 function WaitingCards({ n }: { n: number }): ReactElement {
@@ -551,8 +620,9 @@ function SidePanel({ sc, v }: { sc: SessionController; v: View }): ReactElement 
   const conceptId =
     s.type === 'learn'
       ? (s.plan?.plan.nodes.find((n) => n.id === s.currentNodeId)?.conceptId ?? s.goalConceptId)
-      : (s.steps[v.cursor.step]?.target?.conceptId ?? s.queue[0]?.conceptId ?? null)
+      : (s.steps[v.cursor.step]?.target?.conceptId ?? s.steps.slice(0, v.cursor.step + 1).reverse().find((r) => r.target)?.target?.conceptId ?? s.queue[0]?.conceptId ?? null)
   const cs = conceptId ? state[conceptId] : undefined
+  const byItem = stepsByItem(s.steps, s.queue)
   return (
     <>
       {s.plan && (s.type === 'learn' || s.type === 'chat') && (
@@ -582,9 +652,10 @@ function SidePanel({ sc, v }: { sc: SessionController; v: View }): ReactElement 
           <div className="side-title">Items</div>
           <div className="queue">
             {s.queue.slice(0, s.itemsGoal).map((q, i) => {
-              const rec = s.steps.filter((r) => r.target)[i]
+              const got = byItem.get(i)
+              const rec = got?.rec
               const r = rec ? rec.responses[rec.step.cards.length - 1] : undefined
-              const current = rec && s.steps.indexOf(rec) === v.cursor.step
+              const current = !!got && (got.index === v.cursor.step || s.detour?.step === got.index)
               const res = !r ? (rec ? '…' : '') : (r.score ?? 0) >= 0.8 && !r.revealed ? '✓' : (r.score ?? 0) >= 0.5 ? '~' : '✗'
               return (
                 <div key={i} className={`queue-item ${current ? 'current' : ''}`}>

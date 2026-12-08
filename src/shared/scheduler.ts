@@ -29,7 +29,7 @@
 // It only knows what is in the app: concepts from lectures that are not out yet add to the estimate
 // once their materials are added.
 import { daysUntil, workItems, workState } from './exam'
-import { statusRank } from './mastery'
+import { needsReteach, statusRank } from './mastery'
 import { openWork, rankConcepts, reviewCap, skippedConcepts } from './ordering'
 import { dueConcepts } from './selection'
 import type { ConceptStatus, ConceptTier, Course, CourseConcept, ExamPrep, LearnerModel, Material } from './types'
@@ -337,7 +337,9 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
           : `It is the last topic ${w.material.title} needs: after it you can solve the whole ${w.kind === 'exam' ? 'exam' : 'set'}.`
       if (top.value >= 3) why += ` It leads to ${top.value} topics across your problem sets and mock exams.`
     }
-    steps.push({ kind: 'learn', title: `Learn ${top.concept.title}`, why, minutes: LEARN_MIN[learner.concepts[id]?.status ?? 'unseen'], conceptId: id, ...(w ? { materialId: w.material.id } : {}) })
+    const again = needsReteach(learner.concepts[id])
+    if (again) why = 'You missed it twice in a row in practice or review: a short teaching round rebuilds it before more reviews.'
+    steps.push({ kind: 'learn', title: `${again ? 'Relearn' : 'Learn'} ${top.concept.title}`, why, minutes: Math.max(LEARN_MIN[learner.concepts[id]?.status ?? 'unseen'], again ? 15 : 0), conceptId: id, ...(w ? { materialId: w.material.id } : {}) })
   }
 
   return {

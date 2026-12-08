@@ -9,8 +9,9 @@ import { addSuggestions, cheatsheetPrompt, suggestResultText, type SuggestInput 
 import { prepSummary } from '@shared/exam'
 import { BREAK_IDEAS, BREAK_TOOL_NAME, breaksPrompt } from '@shared/studyTime'
 import { captureForTutor } from '@shared/platform'
+import { cardGist } from '@shared/detour'
 import { sanitizePlan } from '@shared/graph'
-import { getConcept } from '@shared/mastery'
+import { getConcept, needsReteach } from '@shared/mastery'
 import { mcqGiveaway, normalizeCard, normalizeModelUpdate, normalizePlan, type NormalizeContext } from '@shared/normalize'
 import { parsePartialJson } from '@shared/partialJson'
 import { conceptModelLine, conceptPlaces, describeResponse, pageHeader } from '@shared/prompts'
@@ -240,7 +241,11 @@ export class ChatController {
     return true
   }
 
-  /** The learner writes in the chat. A card the agent is waiting on gets the message as its result. */
+  /**
+   * The learner writes in the chat. Mid-session this pauses the card they are on and opens a side lesson (the tutor
+   * teaches the question with its full toolset, its cards show at once) until they press Resume. A card the agent is
+   * waiting on gets the message as its result.
+   */
   async send(text: string): Promise<void> {
     const t = text.trim()
     if (!t) return
@@ -252,14 +257,58 @@ export class ChatController {
       await this.reply(waiting, { text: `The learner has not confirmed the plan yet (it stays on screen). The learner wrote instead: "${t}"` })
       return
     }
+    const s = this.cards.s
+    const inDetour = !!s.detour
+    const open = this.cards.openCard()
+    // a question while a card is open (or while the tutor writes the next one) opens a side lesson
+    const opens = !inDetour && (!!open || (this.busy() && s.type !== 'chat'))
+    let what = `The learner wrote: "${t}"`
+    if (opens || inDetour) {
+      const paused = this.cards.startDetour(t)
+      const gist = paused ? cardGist(s.steps[paused.step]?.step.cards[paused.card]) : ''
+      what = opens
+        ? `The learner paused ${paused ? `the card "${gist}"` : 'the session'} to ask you: "${t}". This opens a side lesson (see "Side lessons"): teach it properly now. ${paused ? 'The paused card waits; do not show it again yourself. The learner goes back to it with Resume when satisfied, and you are told what they did.' : 'When the learner presses Resume, you are told to continue where you left off.'}`
+        : `In the side lesson, the learner wrote: "${t}". Keep teaching (see "Side lessons").`
+    }
     if (waiting && this.running) {
       this.updateItem(waiting.id, (it) => ({ ...(it as ToolItem), status: 'interrupted' }))
       if (waiting.step !== null) this.cards.setAside(waiting.step)
+      if (opens || inDetour) {
+        await this.reply(waiting, { text: `The learner did not ${waiting.name === 'ask' ? 'answer' : 'finish'} this card. ${what} They never see your thinking: your answer goes in cards and your reply text.` })
+        return
+      }
       const card = waiting.name === 'ask' ? ' It stays answerable until your next card, which takes its place: ask it again later if it still matters (you are told if they answer it meanwhile).' : ''
       await this.reply(waiting, { text: `The learner did not answer this card yet. The learner wrote instead: "${t}". Answer them first, in your reply text or the reply field of your next card (they never see your thinking).${card}` })
       return
     }
-    await this.notify(`The learner wrote: "${t}"`)
+    await this.notify(what)
+  }
+
+  /** The side lesson is open (the Resume bar shows). */
+  get detour(): Session['detour'] {
+    return this.cards.s.detour ?? null
+  }
+
+  /** The learner closes the side lesson: the paused card comes back at the end of the conversation. */
+  async resume(): Promise<void> {
+    const d = this.cards.s.detour
+    if (!d) return
+    // a side-lesson card the tutor still waits on is done with
+    const open = this.chat.items.find((it): it is ToolItem => it.kind === 'tool' && it.status === 'running' && CARD_TOOLS.has(it.name) && !!it.callId)
+    const step = this.cards.resumeDetour()
+    const gist = d.step !== null ? cardGist(this.cards.s.steps[d.step]?.step.cards[d.card]) : ''
+    const text =
+      step !== null
+        ? `[The learner closed the side lesson and went back to the paused card "${gist}" (it is shown again). Do not show a new card now: end your turn. You get their answer to it as a message.]`
+        : `[The learner closed the side lesson. Continue the session where you left off${d.step !== null ? ' (they had already answered the paused card)' : ''}.]`
+    if (open && this.running) {
+      this.updateItem(open.id, (it) => ({ ...(it as ToolItem), status: 'interrupted' }))
+      if (open.step !== null) this.cards.setAside(open.step)
+      await this.reply(open, { text: `Not finished: ${text}` })
+      return
+    }
+    // the tutor hears of the paused card when the learner answers it; nothing to say before that unless it is mid-turn
+    if (step === null || this.busy()) await this.notify(text)
   }
 
   /** The agent is in the middle of a turn: a message now would only reach it when the turn ends. */
@@ -323,7 +372,11 @@ export class ChatController {
     switch (e.type) {
       case 'status':
         if (e.status === 'ready') this.view.set((v) => ({ ...v, model: e.model ?? v.model }))
-        else if (e.status === 'idle') this.setAgent(this.hasWaiting() ? 'waiting' : 'idle')
+        else if (e.status === 'idle') {
+          this.setAgent(this.hasWaiting() ? 'waiting' : 'idle')
+          // what the learner wrote while the tutor finished its last words goes now
+          if (this.notes.length && !this.hasWaiting()) void this.message(this.takeNotes())
+        }
         else if (e.status === 'thinking' || e.status === 'writing') this.setAgent(e.status)
         else this.setAgent('starting')
         return
@@ -418,8 +471,8 @@ export class ChatController {
         this.followPhase(card)
         // the tutor's answer to what the learner wrote goes above the card, as one of its notes
         if (typeof args.reply === 'string' && args.reply.trim()) this.add({ id: uid('a_'), kind: 'assistant', text: args.reply.trim(), at: nowIso() })
-        const target = this.target(args.item)
-        const step = this.cards.pushStep([card], card.nodeId, target)
+        const { target, item: itemIndex } = this.target(args.item)
+        const step = this.cards.pushStep([card], card.nodeId, target, itemIndex !== null ? { item: itemIndex } : {})
         this.updateItem(item.id, (it) => ({ ...(it as ToolItem), step }))
         const widgetErrors: string[] = []
         const onWidgetError = (e: Event): void => {
@@ -432,6 +485,12 @@ export class ChatController {
           if (watch) window.removeEventListener(WIDGET_ERROR_EVENT, onWidgetError)
         })
         const notes = [describeForAgent(card, resp)]
+        // two misses in a row: more questions will not fix it, the concept needs teaching again
+        const tested = target?.conceptId ?? (name === 'ask' && card.kind !== 'probe' && card.kind !== 'predict' ? card.interaction?.conceptIds[0] : null)
+        if (tested && resp.score !== null && needsReteach(this.app.state.get().learner.concepts[tested]))
+          notes.push(
+            `${this.app.graph.title(tested)} has now been missed twice in a row: it needs another teaching round. Before the next item, reteach it here as a short branch: predict, explain (another representation than before), check. Then continue. Until a check or item on it passes, the learner's plan also schedules it as Relearn.`
+          )
         if (widgetErrors.length) notes.push(`The widget on this card failed in the learner's view (${widgetErrors.join('; ')}). Fix the code if you show it again.`)
         const study = this.app.study.agentNote()
         if (study) notes.push(study)
@@ -533,11 +592,11 @@ export class ChatController {
   }
 
   /** Practice and review items come from the app's queue (spacing, levels); the agent names the item. */
-  private target(item: unknown): PracticeTarget | null {
+  private target(item: unknown): { target: PracticeTarget | null; item: number | null } {
     const q = this.cards.s.queue
     const n = Number(item)
-    if (!q.length || !Number.isInteger(n) || n < 1 || n > q.length) return null
-    return q[n - 1]
+    if (!q.length || !Number.isInteger(n) || n < 1 || n > q.length) return { target: null, item: null }
+    return { target: q[n - 1], item: n - 1 }
   }
 
   private planConfirmed(nodeState: Record<string, PlanNodeState>): void {
@@ -552,19 +611,33 @@ export class ChatController {
   }
 
   private cardDone(step: number, resp: CardResponse): void {
-    const item = this.chat.items.find((it): it is ToolItem => it.kind === 'tool' && it.step === step)
-    const w = this.waiters.get(step)
+    // a paused card shown again after a side lesson answers for the tool call of the original
+    const rec = this.cards.s.steps[step]
+    const resumed = rec?.resumeOf !== undefined
+    const orig = rec?.resumeOf ?? step
+    const item = this.chat.items.find((it): it is ToolItem => it.kind === 'tool' && it.step === orig)
+    const w = this.waiters.get(orig)
     if (w) {
-      this.waiters.delete(step)
+      this.waiters.delete(orig)
       w(resp)
       // the tool call already got the learner's message as its result: this answer goes on its own below
       if (item?.status !== 'interrupted') return
     }
     // a card whose tool call is gone (the learner wrote instead, or the app restarted)
-    const card = this.cards.s.steps[step]?.step.cards[0]
-    if (!item || !card || card.interaction?.type === 'continue') return
-    this.updateItem(item.id, (it) => ({ ...(it as ToolItem), result: describeForAgent(card, resp) }))
-    void this.notify(`[The learner went back and answered the earlier card "${truncate(card.interaction?.prompt ?? card.title ?? '', 120)}": ${describeForAgent(card, resp)}]`)
+    const card = rec?.step.cards[0]
+    if (!card) return
+    const gist = truncate(card.interaction?.prompt ?? card.title ?? '', 120)
+    if (card.interaction?.type === 'continue' || !card.interaction) {
+      if (resumed) void this.notify(`[After the side lesson the learner went back to the paused card "${gist}" and read it. Continue the session.]`)
+      return
+    }
+    if (!item && !resumed) return
+    if (item) this.updateItem(item.id, (it) => ({ ...(it as ToolItem), result: describeForAgent(card, resp) }))
+    void this.notify(
+      resumed
+        ? `[After the side lesson the learner went back to the paused card "${gist}" and answered it: ${describeForAgent(card, resp)}] Continue the session.`
+        : `[The learner went back and answered the earlier card "${gist}": ${describeForAgent(card, resp)}]`
+    )
   }
 
   // ------------------------------------------------------------ look-ups

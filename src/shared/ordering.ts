@@ -16,7 +16,7 @@
 // they are never suggested, and the plan and the progress meter leave them out of the work. A course with
 // no set or mock linked to concepts yet has no optional concepts: there is nothing to triage by.
 import { practisedConcepts, workItems, workState } from './exam'
-import { statusRank } from './mastery'
+import { needsReteach, statusRank } from './mastery'
 import type { ConceptTier, CourseConcept, ExamPrep, LearnerModel, Material } from './types'
 
 /** What the ranking needs to know about the exam: the course's materials and its exam prep. */
@@ -49,8 +49,13 @@ export interface RankedConcept {
 
 const TIER: Record<ConceptTier, number> = { core: 0, support: 1, extra: 2 }
 const rankOf = (learner: LearnerModel, id: string): number => statusRank(learner.concepts[id]?.status ?? 'unseen')
-/** A topic counts as covered once the learner has started it in the app (introduced or beyond), or marked it known. */
-export const isCovered = (learner: LearnerModel, id: string): boolean => rankOf(learner, id) >= 1
+/**
+ * A topic counts as covered once the learner has started it in the app (introduced or beyond), or marked it known,
+ * unless it slipped so far that it needs another teaching round (see needsReteach).
+ */
+export const isCovered = (learner: LearnerModel, id: string): boolean => rankOf(learner, id) >= 1 && !needsReteach(learner.concepts[id])
+/** Slipped concepts go back into the teaching rounds. */
+const slipped = (learner: LearnerModel, id: string): boolean => needsReteach(learner.concepts[id])
 
 /** Problem sets, then mock exams, not done yet, each with what it practises and what of that is not covered. */
 export function openWork(concepts: CourseConcept[], learner: LearnerModel, ctx: ExamContext): OpenWork[] {
@@ -92,10 +97,13 @@ export function skippedConcepts(concepts: CourseConcept[], ctx: ExamContext | nu
   return ctx?.skipOptional ? optionalConcepts(concepts, ctx) : new Set()
 }
 
-/** Concepts ready to learn: not yet developing, every prerequisite (that the map knows) at least developing. Unordered. */
+/**
+ * Concepts ready to learn: not yet developing, every prerequisite (that the map knows) at least developing. Unordered.
+ * A concept that needs another teaching round (missed tests, see needsReteach) is ready again whatever its status.
+ */
 export function readyConcepts(concepts: CourseConcept[], learner: LearnerModel): CourseConcept[] {
   const known = new Set(concepts.map((c) => c.id))
-  return concepts.filter((c) => rankOf(learner, c.id) < 2 && c.requires.every((r) => !known.has(r) || rankOf(learner, r) >= 2))
+  return concepts.filter((c) => slipped(learner, c.id) || (rankOf(learner, c.id) < 2 && c.requires.every((r) => !known.has(r) || rankOf(learner, r) >= 2)))
 }
 
 /** The concepts ready to learn, best first, with why each is where it is. */
@@ -140,6 +148,8 @@ export function rankConcepts(concepts: CourseConcept[], learner: LearnerModel, c
   return ready
     .sort(
       (a, b) =>
+        // a slipped concept is reteached first: later topics and the open work build on it
+        Number(slipped(learner, b.id)) - Number(slipped(learner, a.id)) ||
         (value.get(b.id) ?? 0) - (value.get(a.id) ?? 0) ||
         missingOf(a.id) - missingOf(b.id) ||
         Number(a.chapter === 0) - Number(b.chapter === 0) ||

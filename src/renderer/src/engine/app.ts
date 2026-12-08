@@ -392,6 +392,9 @@ export class AppController {
     const rec = s?.agentChatId ? await this.backend.readJson<ChatRecord>(`chats/${s.agentChatId}`) : null
     if (!s || s.phase === 'done') {
       // nothing to resume
+    } else if (this.goneFromMap(s)) {
+      // its concept left the map (material removed or map rebuilt)
+      this.updateState((st) => ({ ...st, activeSessionId: null }))
     } else if (rec && rec.version === 1) {
       const cc = new ChatController(this, rec, s)
       this.chat.set(cc)
@@ -405,6 +408,20 @@ export class AppController {
   private rebuildCourse(): void {
     const course = buildCourse(this.base, this.ext)
     this.courseView.set({ course, graph: new CourseGraph(course) })
+    this.dropOrphanSession()
+  }
+
+  /** A lesson on a concept the map no longer has (its material was removed, or the map rebuilt) cannot go on. */
+  private goneFromMap(s: Pick<Session, 'type' | 'goalConceptId'>): boolean {
+    return s.type === 'learn' && !!s.goalConceptId && !this.graph.get(s.goalConceptId)
+  }
+
+  private dropOrphanSession(): void {
+    const s = this.session.get()?.view.get().session
+    if (!s || !this.goneFromMap(s)) return
+    void this.leaveCurrent()
+    this.session.set(null)
+    this.updateState((st) => ({ ...st, activeSessionId: st.activeSessionId === s.id ? null : st.activeSessionId }))
   }
 
   // ------------------------------------------------------------ courses

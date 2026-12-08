@@ -102,7 +102,7 @@ describe('questions in the middle of a tutoring turn', () => {
     expect(t.cc.cards.view.get().cursor).toEqual({ step: 0, card: 0 })
     await t.cc.send('Where does the leading 1 come from?')
     expect(t.results.at(-1)).toMatchObject({ callId: 'c1' })
-    expect(t.results.at(-1)!.text).toMatch(/wrote instead: "Where does the leading 1 come from\?"/)
+    expect(t.results.at(-1)!.text).toMatch(/to ask you: "Where does the leading 1 come from\?".*side lesson/s)
     // the answer to the question shows at once, not behind the open card
     t.explain('c2', 'Normalized numbers start with 1.')
     await t.tick()

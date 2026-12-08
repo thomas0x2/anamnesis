@@ -395,13 +395,26 @@ async function runChat(page, label, { askMidway = false } = {}) {
       const box = page.getByRole('textbox', { name: 'Message to the tutor' })
       await box.fill('Why are the weights computed only once?')
       await box.press('Enter')
-      await page.locator('.assistant-msg', { hasText: 'you asked: Why are the weights' }).waitFor({ timeout: 15_000 })
       asked = true
-      step(`${label}: a question typed mid-card got an answer`)
-      // the tutor's next card goes ahead of the card the learner set aside by asking
-      await page.locator('.card.compact .chip', { hasText: 'set aside' }).waitFor({ timeout: 15_000 })
-      if (await page.locator('.card-waiting').count()) throw new Error('the next card waits behind the card the learner set aside')
-      step(`${label}: the tutor's next card goes ahead of the card set aside by the question`)
+      // the open card is paused and a side lesson opens: the tutor's answer card shows at once, not behind it
+      await page.locator('.resume-bar').waitFor({ timeout: 15_000 })
+      await page.locator('.paused-marker').waitFor({ timeout: 15_000 })
+      await page.locator('.assistant-msg', { hasText: 'you asked: Why are the weights' }).waitFor({ timeout: 15_000 })
+      await page.locator('.session .card.current', { hasText: 'The idea, step by step' }).waitFor({ timeout: 15_000 })
+      if (await page.locator('.card-waiting').count()) throw new Error('the side lesson card waits behind the paused card')
+      step(`${label}: a question typed mid-card paused it and opened a side lesson with its cards shown at once`)
+      if (shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-${label}-side-lesson.png`) })
+      await page.locator('.session .card.current').getByRole('button', { name: /Continue/ }).click()
+      await page.locator('.assistant-msg', { hasText: 'press Resume' }).waitFor({ timeout: 15_000 })
+      // a follow-up while nothing is open stays in the side lesson
+      await box.fill('And for three nodes?')
+      await box.press('Enter')
+      await page.locator('.assistant-msg', { hasText: 'you asked: And for three nodes?' }).waitFor({ timeout: 15_000 })
+      if (!(await page.locator('.resume-bar').count())) throw new Error('a follow-up closed the side lesson')
+      await page.locator('.resume-bar').getByRole('button').click()
+      await page.locator('.resume-bar').waitFor({ state: 'detached' })
+      await page.locator('.session .card.current:not(.plan-review)').waitFor({ timeout: 15_000 })
+      step(`${label}: Resume closed the side lesson and brought the paused card back`)
       if (shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-${label}-asked.png`) })
       continue
     }

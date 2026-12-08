@@ -114,6 +114,25 @@ export function deriveStatus(cs: ConceptState, now: Date): ConceptStatus {
   return 'introduced'
 }
 
+/** Evidence kinds that test recall or use of a concept (not pretests or reading). */
+const TESTED_KINDS: EvidenceKind[] = ['check', 'practice', 'review']
+
+/**
+ * The concept slipped badly enough that more reviews will not fix it: it needs another teaching round.
+ * True after two missed tests of it in a row (practice, review or check, effective score under 0.5), or when its
+ * mastery estimate has fallen under 0.35 with most of its recent tests missed. A passed check or item clears it.
+ */
+export function needsReteach(cs: ConceptState | undefined | null): boolean {
+  if (!cs) return false
+  const tested = cs.evidence.filter((e) => TESTED_KINDS.includes(e.kind))
+  if (tested.length < 2) return false
+  const missed = (e: Evidence): boolean => e.score < 0.5
+  const last = tested.slice(-3)
+  if (!missed(last[last.length - 1])) return false
+  if (missed(last[last.length - 2])) return true
+  return masteryMean(cs) < 0.35 && last.filter(missed).length >= 2
+}
+
 export interface EvidenceInput {
   sessionId: string
   kind: EvidenceKind

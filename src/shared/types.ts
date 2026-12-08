@@ -524,6 +524,23 @@ export interface StepRecord {
   pending?: boolean
   /** agent sessions: the learner wrote to the tutor instead of answering; the tutor's next card goes ahead of it */
   setAside?: boolean
+  /** agent sessions: the card was paused for a side lesson and shown again (as this later step) when the learner resumed */
+  resumedTo?: number
+  /** agent sessions: this step shows again the card of that earlier step, which the learner paused for a side lesson */
+  resumeOf?: number
+  /** agent sessions: the session item (index into the queue) this step is for; retries share it */
+  item?: number
+  /** agent sessions: a card the tutor showed during a side lesson (the learner's question) */
+  side?: boolean
+}
+
+/** Agent sessions: the learner paused a card to ask the tutor something; the side lesson runs until they resume. */
+export interface Detour {
+  /** the paused card (null: nothing was open, the side lesson has nothing to return to) */
+  step: number | null
+  card: number
+  question: string
+  at: string
 }
 
 export type PlanNodeState = 'known' | 'pending' | 'active' | 'done' | 'shaky' | 'skipped'
@@ -568,6 +585,8 @@ export interface Session {
   chat: ChatTurn[]
   pointsEarned: number
   summary: SessionSummary | null
+  /** agent sessions: a side lesson is open */
+  detour?: Detour | null
 }
 
 export interface SessionSummary {

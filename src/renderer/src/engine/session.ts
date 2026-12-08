@@ -1252,6 +1252,7 @@ export class SessionController {
     cards: Card[],
     nodeId: string | null = null,
     target: PracticeTarget | null = null,
+    extra: Partial<Pick<StepRecord, "item" | "resumeOf">> = {},
   ): number {
     const index = this.s.steps.length;
     // move on to the new card only once the learner is past the previous one
@@ -1274,6 +1275,9 @@ export class SessionController {
       completedAt: null,
       durationMs: null,
       model: null,
+      ...(extra.item !== undefined ? { item: extra.item } : {}),
+      ...(extra.resumeOf !== undefined ? { resumeOf: extra.resumeOf } : {}),
+      ...(this.s.detour ? { side: true } : {}),
     };
     this.patch((s) => ({ ...s, steps: [...s.steps, rec] }));
     if (atEnd) this.view.set((v) => ({ ...v, cursor: { step: index, card: 0 } }));
@@ -1284,6 +1288,53 @@ export class SessionController {
   setAside(step: number): void {
     if (!this.s.steps[step]) return;
     this.updateStep(step, (r) => ({ ...r, setAside: true }));
+  }
+
+  /** The card the learner is on, if it still waits for them. */
+  openCard(): { step: number; card: number } | null {
+    const { cursor } = this.view.get();
+    const rec = this.s.steps[cursor.step];
+    if (!rec || cursor.card >= rec.step.cards.length || rec.responses[cursor.card]) return null;
+    return { step: cursor.step, card: cursor.card };
+  }
+
+  /**
+   * Agent mode: the learner asks the tutor something. The card they are on is paused (set aside) and a side lesson
+   * opens: the tutor's cards show at once, below, until the learner resumes. Returns the paused card, if any.
+   * A question during a side lesson keeps the card paused at its start and only sets the side lesson's own open card aside.
+   */
+  startDetour(question: string): { step: number; card: number } | null {
+    const open = this.openCard();
+    if (open) this.setAside(open.step);
+    const d = this.s.detour;
+    if (!d) this.patch((s) => ({ ...s, detour: { step: open?.step ?? null, card: open?.card ?? 0, question, at: nowIso() } }));
+    // the cursor goes past everything posted so far: what the tutor shows next appears right away
+    this.view.set((v) => {
+      const last = v.session.steps.length - 1;
+      if (last < 0) return v;
+      return { ...v, cursor: { step: last, card: v.session.steps[last].step.cards.length } };
+    });
+    return d ? null : open;
+  }
+
+  /**
+   * Agent mode: the learner closes the side lesson. The paused card (if still unanswered) is shown again at the end of
+   * the conversation, as a new step for the same item. Returns that step, or null when there was nothing to go back to.
+   */
+  resumeDetour(): number | null {
+    const d = this.s.detour;
+    if (!d) return null;
+    this.patch((s) => ({ ...s, detour: null }));
+    const rec = d.step !== null ? this.s.steps[d.step] : undefined;
+    const card = rec?.step.cards[d.card];
+    if (!rec || !card || rec.responses[d.card]) return null;
+    // whatever the side lesson left open is done with: the paused card comes back
+    const last = this.s.steps.length - 1;
+    this.view.set((v) => ({ ...v, cursor: { step: last, card: v.session.steps[last].step.cards.length } }));
+    const index = this.pushStep([card], rec.nodeId, rec.target, { ...(rec.item !== undefined ? { item: rec.item } : {}), resumeOf: d.step! });
+    this.updateStep(d.step!, (r) => ({ ...r, resumedTo: index }));
+    this.view.set((v) => ({ ...v, cursor: { step: index, card: 0 } }));
+    return index;
   }
 
   /** The learner compares an open prediction with the reveal. */

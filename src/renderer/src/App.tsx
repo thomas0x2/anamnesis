@@ -1,4 +1,5 @@
 // The window: top bar navigation, the routed view, toasts, the script drawer and onboarding.
+import { itemsReached } from '@shared/detour'
 import { dueConcepts } from '@shared/selection'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
@@ -271,7 +272,7 @@ function ResumeCard({ sc }: { sc: SessionController }): ReactElement {
   const app = useApp()
   const s = useStore(sc.view, (v) => v.session)
   const title = s.type === 'learn' ? app.graph.title(s.goalConceptId ?? '') : s.type === 'review' ? 'Review' : 'Practice'
-  const phase = s.type === 'learn' ? ({ probe: 'Probe', plan: 'Plan', teach: 'Teach', wrap: 'Wrap up' } as Record<string, string>)[s.phase] ?? '' : `${s.steps.filter((r) => r.target).length} of ${s.itemsGoal}`
+  const phase = s.type === 'learn' ? ({ probe: 'Probe', plan: 'Plan', teach: 'Teach', wrap: 'Wrap up' } as Record<string, string>)[s.phase] ?? '' : `${itemsReached(s.steps, s.queue)} of ${s.itemsGoal}`
   return (
     <button className="resume-card" onClick={() => app.go({ name: 'session' })}>
       <span className="label">continue · {phase.toLowerCase()}</span>

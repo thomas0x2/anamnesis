@@ -6405,3 +6405,48 @@ svg.pace {
   border-color: var(--accent-text);
   caret-color: transparent;
 }
+
+/* ---------------------------------------------------------------- side lessons */
+/* the learner paused a card to ask the tutor: the way back sits above the composer */
+.resume-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--accent-line);
+  background: var(--surface);
+  font-size: 13px;
+  animation: card-in 0.25s ease-out;
+}
+.resume-bar-mark {
+  flex: none;
+  font-family: var(--mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: var(--accent);
+}
+.resume-bar-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paused-marker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.paused-marker svg {
+  flex: none;
+  color: var(--accent);
+}
+.tutor-busy {
+  margin: 12px 0 18px;
+}

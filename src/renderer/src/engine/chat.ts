@@ -596,11 +596,11 @@ export class ChatController {
         const sheet = this.app.cheatsheet.get()
         if (sheet.rules.allowed !== 'yes') return { text: 'The exam does not allow a cheat sheet (the learner changed it). Do not suggest entries.', isError: true }
         const input = (Array.isArray(args.suggestions) ? args.suggestions : []) as SuggestInput[]
-        const o = addSuggestions(sheet, input, new Set(this.app.course.concepts.map((x) => x.id)), new Date())
-        if (!o.added.length && !o.skipped.length) return { text: 'No entries: each suggestion needs a text.', isError: true }
+        const o = addSuggestions(sheet, input, new Set(this.app.course.concepts.map((x) => x.id)), new Date(), { learnerAsked: args.learnerAsked === true })
+        if (!o.added.length && !o.restored.length && !o.skipped.length) return { text: 'No entries: each suggestion needs a text.', isError: true }
         await this.app.setCheatsheet(o.sheet)
         // the card in the stream shows these entries (by id), so the learner decides there
-        this.updateItem(item.id, (it) => ({ ...(it as ToolItem), args: { ...args, itemIds: o.added.map((x) => x.id) } }))
+        this.updateItem(item.id, (it) => ({ ...(it as ToolItem), args: { ...args, itemIds: [...o.restored, ...o.added].map((x) => x.id) } }))
         return { text: suggestResultText(o, o.sheet) }
       }
       case BREAK_TOOL_NAME: {

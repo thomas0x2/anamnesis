@@ -60,15 +60,20 @@ function CheatRow({ x, compact, first, last }: { x: CheatItem; compact?: boolean
             <button className="btn sm icon ghost" onClick={() => setEditing(true)} title="Edit, then add" aria-label="Edit">
               <Icon name="edit" size={14} />
             </button>
-            <button className="btn sm ghost" onClick={() => void app.updateCheatItem(x.id, { status: 'dismissed' })} title="Not on my sheet (the tutor will not suggest it again)">
+            <button className="btn sm ghost" onClick={() => void app.updateCheatItem(x.id, { status: 'dismissed' })} title="Not on my sheet (the tutor will not suggest it again unless you ask)">
               Not needed
             </button>
           </>
         ) : x.status === 'accepted' ? (
           compact ? (
-            <span className="chip good">
-              <Icon name="check" size={12} /> on the sheet
-            </span>
+            <>
+              <span className="chip good">
+                <Icon name="check" size={12} /> on the sheet
+              </span>
+              <button className="btn sm ghost" onClick={() => void app.updateCheatItem(x.id, { status: 'suggested' })} title="Take it off the sheet again and decide later">
+                Undo
+              </button>
+            </>
           ) : (
             <>
               <button className="btn sm icon ghost" disabled={first} onClick={() => void app.moveCheatItem(x.id, -1)} aria-label="Move up" title="Move up">
@@ -86,10 +91,17 @@ function CheatRow({ x, compact, first, last }: { x: CheatItem; compact?: boolean
             </>
           )
         ) : compact ? (
-          <span className="chip outline">not needed</span>
+          <>
+            <span className="chip outline">not needed</span>
+            <button className="btn sm ghost" onClick={() => void app.updateCheatItem(x.id, { status: 'suggested' })} title="Bring the suggestion back">
+              Undo
+            </button>
+          </>
         ) : (
           <>
-            <button className="btn sm ghost" onClick={() => void app.updateCheatItem(x.id, { status: 'accepted' })}>Put back</button>
+            <button className="btn sm ghost" onClick={() => void app.updateCheatItem(x.id, { status: 'accepted' })} title="Put it on the cheat sheet">
+              <Icon name="plus" size={13} /> Put on sheet
+            </button>
             <button className="btn sm icon ghost" onClick={() => void app.removeCheatItem(x.id)} aria-label="Delete" title="Delete">
               <Icon name="trash" size={14} />
             </button>
@@ -281,6 +293,7 @@ export function CheatsheetSection(): ReactElement {
               <button className="btn sm ghost" onClick={() => setShowDropped((s) => !s)}>
                 <Icon name={showDropped ? 'chev-up' : 'chev-down'} size={13} /> {plural(dropped.length, 'entry', 'entries')} not needed
               </button>
+              {showDropped && <div className="tiny muted">Dropped by mistake? Put it on the sheet, or ask the tutor to add it.</div>}
               {showDropped && dropped.map((x) => <CheatRow key={x.id} x={x} />)}
             </div>
           )}

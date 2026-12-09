@@ -113,22 +113,40 @@ export interface SuggestInput {
 
 export interface SuggestOutcome {
   sheet: Cheatsheet
+  /** new entries: suggestions, or straight onto the sheet when the learner asked */
   added: CheatItem[]
+  /** entries the learner had dropped (or not decided yet) that they asked for: back on the sheet, same id */
+  restored: CheatItem[]
   /** suggestions already on the sheet, already suggested, or once dropped by the learner */
   skipped: { text: string; reason: 'on the sheet' | 'already suggested' | 'dropped before' }[]
+  /** the learner asked for these entries, so they went straight onto the sheet */
+  learnerAsked: boolean
 }
 
-/** Add the tutor's suggestions as undecided entries; an entry the sheet already has (or the learner dropped) is not added again. */
-export function addSuggestions(sheet: Cheatsheet, input: SuggestInput[], knownConcepts: Set<string> | null, now: Date): SuggestOutcome {
+/**
+ * Add the tutor's suggestions as undecided entries; an entry the sheet already has (or the learner
+ * dropped) is not added again. When the learner asked for the entries themselves (learnerAsked), they
+ * go straight onto the sheet, and an entry they had dropped or not decided on yet is put back on it.
+ */
+export function addSuggestions(sheet: Cheatsheet, input: SuggestInput[], knownConcepts: Set<string> | null, now: Date, opts: { learnerAsked?: boolean } = {}): SuggestOutcome {
+  const learnerAsked = opts.learnerAsked === true
   const byKey = new Map(sheet.items.map((x) => [cheatKey(x.text), x]))
   const added: CheatItem[] = []
+  const restored: CheatItem[] = []
   const skipped: SuggestOutcome['skipped'] = []
   for (const s of input.slice(0, 4)) {
-    const item = normalizeCheatItem({ ...s, id: uid('cs_'), status: 'suggested', source: 'tutor', at: now.toISOString() })
+    const item = normalizeCheatItem({ ...s, id: uid('cs_'), status: learnerAsked ? 'accepted' : 'suggested', source: 'tutor', at: now.toISOString() })
     if (!item) continue
     if (knownConcepts) item.conceptIds = item.conceptIds.filter((c) => knownConcepts.has(c))
     const key = cheatKey(item.text)
     const prev = byKey.get(key)
+    if (prev && learnerAsked && prev.status !== 'accepted') {
+      if (restored.some((x) => x.id === prev.id)) continue
+      const back: CheatItem = { ...prev, status: 'accepted', kind: item.kind, text: item.text, why: item.why || prev.why, conceptIds: item.conceptIds.length ? item.conceptIds : prev.conceptIds, at: now.toISOString() }
+      byKey.set(key, back)
+      restored.push(back)
+      continue
+    }
     if (prev) {
       skipped.push({ text: truncate(item.text, 80), reason: prev.status === 'accepted' ? 'on the sheet' : prev.status === 'dismissed' ? 'dropped before' : 'already suggested' })
       continue
@@ -136,7 +154,9 @@ export function addSuggestions(sheet: Cheatsheet, input: SuggestInput[], knownCo
     byKey.set(key, item)
     added.push(item)
   }
-  return { sheet: { ...sheet, items: [...sheet.items, ...added].slice(-MAX_CHEAT_ITEMS) }, added, skipped }
+  const back = new Map(restored.map((x) => [x.id, x]))
+  const items = [...sheet.items.map((x) => back.get(x.id) ?? x), ...added].slice(-MAX_CHEAT_ITEMS)
+  return { sheet: { ...sheet, items }, added, restored, skipped, learnerAsked }
 }
 
 /** A rough budget: how many short entries fit, from the page limit (handwriting fits fewer). */
@@ -169,7 +189,8 @@ export function cheatsheetPrompt(sheet: Cheatsheet): string | null {
     '- conventions and pitfalls the learner tripped over (signs, indexing, normalisation, off-by-one, units);',
     '- short procedures with several fixed steps, and library calls or signatures the exam may ask for.',
     'Not on the sheet: the core ideas and the judgement of which method fits a problem. A sheet cannot give that during the exam, so keep teaching and retrieving those; tell the learner so when it helps. An entry on the sheet still gets practised: knowing where it is and how to use it matters.',
-    'Suggest sparingly: right after the learner has worked with the thing (a check, a practice item, a mistake), at most one or two per node or item, never as a replacement for a question. Write each entry the way it would stand on the sheet: compressed, with LaTeX, a few symbols explained only if needed, and say in why what it saves. Do not suggest what is on the sheet or was dropped.'
+    'Suggest sparingly: right after the learner has worked with the thing (a check, a practice item, a mistake), at most one or two per node or item, never as a replacement for a question. Write each entry the way it would stand on the sheet: compressed, with LaTeX, a few symbols explained only if needed, and say in why what it saves. Do not suggest what is on the sheet or was dropped.',
+    'When the learner asks you to put something on the sheet (also an entry they dropped earlier, for example by accident), call suggest_cheatsheet with learnerAsked: true: the entry goes straight onto the sheet, and a dropped one is put back. Use learnerAsked only when the learner asked for that entry in their own words, never for your own suggestions.'
   ]
   if (rules.handwritten) out.push('The sheet is handwritten: keep entries short enough to copy by hand. Writing it is itself good practice; say so once.')
   if (cap) out.push(`Space: roughly ${cap} short entries fit; ${accepted.length} are on it. ${accepted.length >= cap ? 'It is full: suggest an entry only if it beats one on the sheet, and say which one it replaces.' : ''}`.trim())
@@ -178,7 +199,7 @@ export function cheatsheetPrompt(sheet: Cheatsheet): string | null {
     for (const x of accepted.slice(-40)) out.push(`- [${x.kind}] ${truncate(x.text.replace(/\s+/g, ' '), 140)}`)
     if (accepted.length > 40) out.push(`- … and ${accepted.length - 40} more`)
   }
-  if (dropped.length) out.push(`Dropped by the learner (do not suggest again): ${dropped.slice(-15).map((x) => `"${truncate(x.text.replace(/\s+/g, ' '), 60)}"`).join('; ')}`)
+  if (dropped.length) out.push(`Dropped by the learner (do not suggest again unless they ask for it): ${dropped.slice(-15).map((x) => `"${truncate(x.text.replace(/\s+/g, ' '), 60)}"`).join('; ')}`)
   return out.join('\n')
 }
 
@@ -198,8 +219,12 @@ export function cheatsheetMarkdown(sheet: Cheatsheet, title: string): string {
 
 export function suggestResultText(o: SuggestOutcome, sheet: Cheatsheet): string {
   const parts: string[] = []
-  if (o.added.length) parts.push(`Shown to the learner as ${o.added.length} suggestion${o.added.length === 1 ? '' : 's'}; they decide whether to add ${o.added.length === 1 ? 'it' : 'them'}. Carry on teaching; do not wait for the decision.`)
-  for (const s of o.skipped) parts.push(`Not added (${s.reason}): "${s.text}".`)
+  const n1 = (k: number): string => `${k} entr${k === 1 ? 'y' : 'ies'}`
+  if (o.added.length && o.learnerAsked) parts.push(`Put ${n1(o.added.length)} on the sheet, as the learner asked; they can edit or undo ${o.added.length === 1 ? 'it' : 'them'}.`)
+  else if (o.added.length) parts.push(`Shown to the learner as ${o.added.length} suggestion${o.added.length === 1 ? '' : 's'}; they decide whether to add ${o.added.length === 1 ? 'it' : 'them'}. Carry on teaching; do not wait for the decision.`)
+  for (const r of o.restored) parts.push(`Put back on the sheet, as the learner asked: "${truncate(r.text, 80)}".`)
+  for (const s of o.skipped)
+    parts.push(`Not added (${s.reason}): "${s.text}".${s.reason === 'dropped before' ? ' If the learner asks for it, call suggest_cheatsheet again with learnerAsked: true.' : ''}`)
   const cap = cheatCapacity(sheet.rules)
   const n = sheet.items.filter((x) => x.status === 'accepted').length
   parts.push(`The sheet has ${n} entr${n === 1 ? 'y' : 'ies'}${cap ? ` of roughly ${cap} that fit` : ''}.`)

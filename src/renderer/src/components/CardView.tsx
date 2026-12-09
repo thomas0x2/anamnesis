@@ -28,6 +28,7 @@ import {
   OrderInput,
 } from "./Interactions";
 import { Markdown } from "./Markdown";
+import { ProofInput } from "./ProofInput";
 import { SpeakButton, TalkButton, useDictation, useDictationHotkey } from "./Voice";
 import { appendDictation } from "@shared/liveStt";
 
@@ -258,8 +259,11 @@ export function CardView(props: CardViewProps): ReactElement {
           )}
           {it.type === "order" && <OrderInput {...inputProps} />}
           {it.type === "fill" && <FillInput {...inputProps} />}
+          {it.type === "proof" && (
+            <ProofInput {...inputProps} marks={draft.proof} />
+          )}
 
-          {it.type !== "free" && !done && current && (
+          {it.type !== "free" && it.type !== "proof" && !done && current && (
             <ReasoningBox
               open={reasoningOpen}
               setOpen={setReasoningOpen}

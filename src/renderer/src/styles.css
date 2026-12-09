@@ -6660,3 +6660,206 @@ svg.pace {
 .run-output.run-error {
   color: var(--brand);
 }
+
+/* ---------------------------------------------------------------- proof card */
+.proof {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.proof-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.proof-claim,
+.proof-given {
+  padding-left: 12px;
+  border-left: 1px solid var(--line-2);
+}
+.proof-claim {
+  border-left-color: var(--brand);
+}
+.proof-tip {
+  margin-top: 2px;
+}
+.proof-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.proof-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.proof-step[draggable="true"] {
+  cursor: grab;
+}
+.proof-step.dragging {
+  opacity: 0.4;
+}
+.proof-step.over {
+  border-bottom-color: var(--accent);
+}
+.proof-step.correct .proof-n {
+  color: var(--good);
+}
+.proof-step.wrong .proof-n {
+  color: var(--bad);
+}
+.proof-n {
+  flex: none;
+  min-width: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-top: 3px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.proof-n svg {
+  color: var(--faint);
+}
+.proof-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.proof-task {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+.proof-stmt.fill-template {
+  line-height: 2.2;
+}
+.proof-why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.proof-because {
+  font-style: italic;
+  color: var(--muted);
+}
+.proof-reason-slot {
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-bottom: 1px dashed var(--accent-line);
+  padding: 1px 2px;
+  cursor: pointer;
+  text-align: left;
+}
+.proof-reason-slot.filled {
+  border-bottom-style: solid;
+}
+.proof-reason-slot:hover:not(:disabled) {
+  border-bottom-color: var(--accent);
+}
+.proof-reason-slot:disabled {
+  cursor: default;
+}
+.proof-reason-slot.correct {
+  border-bottom-color: var(--good);
+}
+.proof-reason-slot.wrong {
+  border-bottom-color: var(--bad);
+}
+.proof-key {
+  color: var(--good);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.proof-bank {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  border-left: 1px solid var(--line-2);
+}
+.proof-bank-item {
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text-2);
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.proof-bank-item:hover,
+.proof-bank-item.selected {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.proof-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  color: var(--warn);
+}
+.proof-note svg {
+  flex: none;
+  margin-top: 3px;
+}
+.proof-note.good {
+  color: var(--good);
+}
+.proof-write {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.proof-preview {
+  padding-left: 10px;
+  border-left: 1px solid var(--line-2);
+  color: var(--text-2);
+}
+.proof-write-done {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.proof-ref {
+  color: var(--text-2);
+}
+.proof-mine > p,
+.proof-ref > p {
+  display: inline;
+}
+.proof-move {
+  display: flex;
+  gap: 2px;
+}
+.proof-qed {
+  text-align: right;
+  font-size: 13px;
+}
+/* the quiet Ma underline of blanks still shows right and wrong (fill cards too) */
+.blank.correct {
+  border-bottom-color: var(--good);
+}
+.blank.wrong {
+  border-bottom-color: var(--bad);
+}

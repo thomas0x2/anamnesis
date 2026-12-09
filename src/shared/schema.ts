@@ -1,6 +1,6 @@
 // JSON Schemas for structured model output (passed to `claude -p --json-schema`).
 // Kept flat: one block shape with optional fields instead of a deep oneOf, which models fill more reliably.
-import { BLOCK_TYPES, CARD_KINDS, DEMO_IDS, INTERACTION_TYPES } from './types'
+import { BLOCK_TYPES, CARD_KINDS, DEMO_IDS, INTERACTION_TYPES, PROOF_TASKS } from './types'
 import { RUN_LANGUAGES } from './codeRun'
 
 type S = Record<string, unknown>
@@ -83,6 +83,29 @@ export const blockSchema = obj(
   ['type']
 )
 
+const proofSchema = obj(
+  {
+    claim: { type: 'string', description: 'the statement to prove (Markdown with LaTeX)' },
+    given: { ...nstr, description: 'hypotheses and setup the proof may use' },
+    arrange: { type: 'boolean', description: 'shuffle the steps: the learner puts them in order' },
+    steps: arr(
+      obj(
+        {
+          id: str,
+          md: { type: 'string', description: 'the step\'s statement; for task fill with blanks [[a]], [[b]] outside $...$' },
+          why: { ...nstr, description: 'its justification (definition, theorem, hypothesis, step number)' },
+          task: { type: 'string', enum: [...PROOF_TASKS] },
+          blanks: narr(obj({ id: str, accepted: arr(str) })),
+          nudge: { ...nstr, description: 'shown on this step when the learner gets it wrong; never the answer' }
+        },
+        ['id', 'md', 'task']
+      )
+    ),
+    reasons: { ...narr(str), description: 'plausible wrong justifications added to the reason bank of why steps' }
+  },
+  ['claim', 'arrange', 'steps']
+)
+
 export const interactionSchema = obj(
   {
     type: { type: 'string', enum: [...INTERACTION_TYPES] },
@@ -103,7 +126,8 @@ export const interactionSchema = obj(
     level: nint,
     cue: nenum(['familiar', 'shifted', 'novel']),
     allowVoice: nbool,
-    misconceptions: narr(obj({ optionId: str, text: str }))
+    misconceptions: narr(obj({ optionId: str, text: str })),
+    proof: nullable(proofSchema)
   },
   ['type', 'prompt', 'hints', 'solution', 'confidence', 'conceptIds']
 )
@@ -170,6 +194,12 @@ export const gradeSchema = obj({
   verdict: { type: 'string', enum: ['correct', 'partial', 'incorrect'] },
   feedback: str,
   missing: arr(str),
+  misconceptions: arr(str)
+})
+
+/** Grades of the steps a learner wrote in a proof card. */
+export const proofGradeSchema = obj({
+  steps: arr(obj({ id: str, score: { type: 'number', description: '0 to 1' }, feedback: str })),
   misconceptions: arr(str)
 })
 

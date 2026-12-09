@@ -93,6 +93,50 @@ function makePdf(lines) {
   return out
 }
 
+/** A proof card: justify steps from the reason bank, fill the decisive choice, write a step; a wrong try gets nudges, not answers. */
+async function proofFlow(page) {
+  await nav(page, 'Tutor').click()
+  const box = page.getByRole('textbox', { name: 'Message to the tutor' })
+  await box.fill('Can we do a proof together?')
+  await box.press('Enter')
+  await page.locator('.session .card.current .proof').waitFor({ timeout: 15_000 })
+  // tall enough that the card's screenshots are not cut by the sticky top bar and composer
+  const viewport = page.viewportSize()
+  if (shotsDir && viewport) await page.setViewportSize({ width: viewport.width, height: 1800 })
+  // the card stays put once answered (it is no longer the current one then)
+  const card = page.locator('.session .card').filter({ has: page.locator('.proof') }).last()
+  await assertMathRendered(page, 'proof card')
+  const row = (n) => card.locator('.proof-step').nth(n - 1)
+  const pick = async (n, reason) => {
+    await row(n).locator('.proof-reason-slot').click()
+    await row(n).locator('.proof-bank-item', { hasText: reason }).first().click()
+  }
+  // first try: one wrong reason, a wrong blank, a short written step
+  await pick(2, /^continuity of/)
+  await pick(4, 'mean value theorem')
+  await row(3).getByRole('textbox', { name: /blank d/ }).fill('delta1 + delta2')
+  await row(5).locator('textarea').fill('so it is small')
+  if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-proof-card.png`) })
+  await card.locator('.conf-btn').nth(1).click()
+  await card.locator('.feedback').getByText(/try again/).waitFor({ timeout: 15_000 })
+  await row(4).locator('.proof-reason-slot.wrong').waitFor()
+  await row(3).locator('.blank.wrong').waitFor()
+  await row(4).locator('.proof-note').getByText('Which inequality').waitFor()
+  if (await card.getByText('triangle inequality', { exact: true }).isVisible()) throw new Error('the proof card showed the right reason before the card was final')
+  if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-proof-nudges.png`) })
+  step('proof card: wrong parts are marked with nudges, not answers')
+  // second try: all right
+  await pick(4, 'triangle inequality')
+  await row(3).getByRole('textbox', { name: /blank d/ }).fill('min(delta1, delta2)')
+  await row(5).locator('textarea').fill('Both terms are below $\\varepsilon/2$ by step 2, so their sum is below $\\varepsilon$.')
+  await card.getByRole('button', { name: 'Check again' }).click()
+  await row(5).locator('.proof-ref').waitFor({ timeout: 15_000 })
+  if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-proof-done.png`) })
+  await card.getByText('Every step holds up.').waitFor()
+  if (shotsDir && viewport) await page.setViewportSize(viewport)
+  step('proof card: the second try passes and shows the reference step')
+}
+
 /** A run block: the learner runs the tutor's code on this computer, edits it and runs it again (last: another chat slows the course-switch checks). */
 async function runBlockFlow(page) {
   await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
@@ -854,6 +898,7 @@ async function flow(page) {
   await page.getByRole('button', { name: 'Demo tutor', exact: true }).click()
   step('a model per task: switching course maps to Gemini asks for a Google key, effort levels follow the provider')
   if (!electronMode) await coursesFlow(page)
+  await proofFlow(page)
   await runBlockFlow(page)
   if (electronMode) {
     // a dialog opened from the top bar must sit outside its window-drag region: on macOS that region

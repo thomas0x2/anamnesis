@@ -171,12 +171,14 @@ export class FakeAgentHost {
     try {
       if (!run.started) {
         run.started = true
-        if (run.mode === 'open' && /\b(run|code|program)\b/i.test(text)) await this.runCard(chatId, run)
+        if (run.mode === 'open' && /\bproofs?\b/i.test(text)) await this.proofCard(chatId, run)
+        else if (run.mode === 'open' && /\b(run|code|program)\b/i.test(text)) await this.runCard(chatId, run)
         else await this.script(chatId, run)
       } else if (run.breaks && /\bbreak\b/i.test(text) && !text.startsWith('[')) {
         // the learner asks for a break: the break card, then the turn ends
         await this.tool(chatId, run, 'suggest_break', { minutes: 10, kind: 'short', reason: 'You asked for one, and a pause now helps the last idea settle.', idea: 'rest' })
-      } else if (/\b(run|code|program)\b/i.test(text) && !text.startsWith('[')) await this.runCard(chatId, run)
+      } else if (/\bproofs?\b/i.test(text) && !text.startsWith('[')) await this.proofCard(chatId, run)
+      else if (/\b(run|code|program)\b/i.test(text) && !text.startsWith('[')) await this.runCard(chatId, run)
       else if (/^\[The learner is back/.test(text)) await this.say(chatId, run, 'Welcome back. Quick recall before we go on: what did the weights depend on? *(demo tutor)*')
       else if (text.startsWith('[')) await this.say(chatId, run, 'Alright, let us carry on. *(demo tutor)*')
       else await this.say(chatId, run, `Good question. Think about what stays the same for every $j$. *(demo tutor; you asked: ${text.slice(0, 80)})*`)
@@ -188,6 +190,13 @@ export class FakeAgentHost {
     run.emit({ chatId, type: 'status', status: 'idle' })
     const next = run.queue.shift()
     if (next !== undefined && !run.stopped) void this.turn(chatId, run, next)
+  }
+
+  /** A proof card: arrange nothing, justify two steps, fill the decisive choice, write the last estimate. */
+  private async proofCard(chatId: string, run: Run): Promise<void> {
+    await this.say(chatId, run, 'Let us prove it together. You do the decisive parts. ')
+    await this.card(chatId, run, { kind: 'practice', title: 'Sums of continuous functions', blocks: [], interaction: DEMO_PROOF })
+    await this.say(chatId, run, 'That is the $\\varepsilon/2$ trick: split the budget between the two terms. *(demo tutor)*')
   }
 
   /** A card with a run block: code the learner edits and runs on their computer. */
@@ -245,5 +254,43 @@ export class FakeAgentHost {
     await this.tool(chatId, run, 'update_learner', { notes: [], misconceptions: [], profile: [] })
     await this.tool(chatId, run, 'finish', { takeaways: ['The weights depend only on the nodes.', 'Dividing by the interpolant of 1 cancels the shared factor.'], pages: null })
     await this.say(chatId, run, 'That is the whole chain. Nicely done.')
+  }
+}
+
+/** The demo tutor's proof card (also used by the tests). */
+export const DEMO_PROOF = {
+  type: 'proof',
+  prompt: 'Complete the proof: justify the marked steps, fill in the choice of $\\delta$ and write the last estimate.',
+  hints: ['Each function gets half of the error budget $\\varepsilon$.', 'You need $|x - x_0|$ small enough for both $f$ and $g$ at once.'],
+  solution:
+    'Let $x_0$ and $\\varepsilon > 0$. By continuity of $f$ and $g$ at $x_0$ choose $\\delta_1, \\delta_2 > 0$ with $|f(x) - f(x_0)| < \\varepsilon/2$ for $|x - x_0| < \\delta_1$ and $|g(x) - g(x_0)| < \\varepsilon/2$ for $|x - x_0| < \\delta_2$. Let $\\delta = \\min(\\delta_1, \\delta_2)$. For $|x - x_0| < \\delta$ the triangle inequality gives $|(f+g)(x) - (f+g)(x_0)| \\le |f(x) - f(x_0)| + |g(x) - g(x_0)| < \\varepsilon/2 + \\varepsilon/2 = \\varepsilon$.',
+  confidence: true,
+  conceptIds: [],
+  level: 2,
+  cue: 'familiar',
+  proof: {
+    claim: 'If $f, g : \\mathbb{R} \\to \\mathbb{R}$ are continuous at $x_0$, then $f + g$ is continuous at $x_0$.',
+    given: '$f$ and $g$ continuous at $x_0$.',
+    arrange: false,
+    steps: [
+      { id: 's1', md: 'Let $\\varepsilon > 0$.', why: null, task: 'shown' },
+      {
+        id: 's2',
+        md: 'Choose $\\delta_1, \\delta_2 > 0$ with $|f(x) - f(x_0)| < \\varepsilon/2$ for $|x - x_0| < \\delta_1$ and $|g(x) - g(x_0)| < \\varepsilon/2$ for $|x - x_0| < \\delta_2$.',
+        why: 'continuity of $f$ and $g$ at $x_0$, applied with $\\varepsilon/2$',
+        task: 'why',
+        nudge: 'Which hypothesis hands you a $\\delta$ for any tolerance you name?'
+      },
+      { id: 's3', md: 'Let $\\delta =$ [[d]].', why: 'small enough for both estimates at once', task: 'fill', blanks: [{ id: 'd', accepted: ['\\min(\\delta_1, \\delta_2)', 'min(delta1, delta2)', 'min(d1,d2)', 'min(δ1,δ2)'] }], nudge: 'It has to work for $f$ and for $g$ at the same time.' },
+      {
+        id: 's4',
+        md: 'For $|x - x_0| < \\delta$: $|(f+g)(x) - (f+g)(x_0)| \\le |f(x) - f(x_0)| + |g(x) - g(x_0)|$.',
+        why: 'triangle inequality',
+        task: 'why',
+        nudge: 'Which inequality splits the absolute value of a sum?'
+      },
+      { id: 's5', md: '$|f(x) - f(x_0)| + |g(x) - g(x_0)| < \\varepsilon/2 + \\varepsilon/2 = \\varepsilon$, so $f + g$ is continuous at $x_0$.', why: 'step 2, since $|x - x_0| < \\delta \\le \\delta_1, \\delta_2$', task: 'write', nudge: 'Use both estimates from step 2.' }
+    ],
+    reasons: ['uniform continuity of $f$', 'the mean value theorem', 'differentiability of $f + g$']
   }
 }

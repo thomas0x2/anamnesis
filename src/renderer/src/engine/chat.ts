@@ -505,7 +505,7 @@ export class ChatController {
         const kind = name === 'explain' ? 'explain' : ASK_KINDS.has(String(args.kind)) ? String(args.kind) : 'check'
         const card = normalizeCard({ ...args, kind, interaction: name === 'explain' ? null : args.interaction }, this.ctx)
         if (!card) return { text: 'The card was empty or invalid: it needs blocks (explain) or an interaction (ask).', isError: true }
-        if (name === 'ask' && card.interaction?.type === 'continue') return { text: 'ask needs a real interaction (mcq, numeric, free, order or fill). Use explain for content.', isError: true }
+        if (name === 'ask' && card.interaction?.type === 'continue') return { text: 'ask needs a real interaction (mcq, numeric, free, order, fill or proof). Use explain for content.', isError: true }
         // a give-away MCQ goes back once; a second try is shown as it is, so the lesson never stalls on this
         const giveaway = card.interaction && !this.giveawayReturned ? mcqGiveaway(card.interaction) : null
         if (giveaway) {

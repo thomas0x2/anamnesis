@@ -405,7 +405,7 @@ export interface Block {
   table?: { headers: string[]; rows: string[][] } | null
 }
 
-export const INTERACTION_TYPES = ['mcq', 'numeric', 'free', 'order', 'fill', 'continue'] as const
+export const INTERACTION_TYPES = ['mcq', 'numeric', 'free', 'order', 'fill', 'proof', 'continue'] as const
 export type InteractionType = (typeof INTERACTION_TYPES)[number]
 
 export interface McqOption {
@@ -435,6 +435,41 @@ export interface Interaction {
   cue?: 'familiar' | 'shifted' | 'novel' | null
   allowVoice?: boolean | null
   misconceptions?: { optionId: string; text: string }[] | null
+  /** type proof: a proof worked step by step (see ProofSpec) */
+  proof?: ProofSpec | null
+}
+
+/**
+ * What the learner does with one step of a proof card:
+ * shown (given in full, a scaffold), fill (blanks [[id]] in the statement), why (pick the justification from the
+ * reason bank), write (state the step themselves; the tutor model grades it against the reference).
+ */
+export const PROOF_TASKS = ['shown', 'fill', 'why', 'write'] as const
+export type ProofTask = (typeof PROOF_TASKS)[number]
+
+export interface ProofStep {
+  id: string
+  /** the statement of the step (Markdown with LaTeX); for fill it holds blanks [[id]] outside math */
+  md: string
+  /** its justification (definition, theorem, hypothesis, previous step) */
+  why: string | null
+  task: ProofTask
+  blanks?: { id: string; accepted: string[] }[] | null
+  /** a nudge shown on this step when the learner gets it wrong (never the answer) */
+  nudge?: string | null
+}
+
+export interface ProofSpec {
+  /** what is to be proved */
+  claim: string
+  /** hypotheses and setup the proof may use */
+  given?: string | null
+  /** the steps are shuffled and the learner puts them in order */
+  arrange: boolean
+  /** the steps of the reference proof, in order */
+  steps: ProofStep[]
+  /** plausible wrong justifications mixed into the reason bank of why steps */
+  reasons?: string[] | null
 }
 
 export const CARD_KINDS = [

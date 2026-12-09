@@ -6,6 +6,7 @@ import {
   CARD_KINDS,
   DEMO_IDS,
   INTERACTION_TYPES,
+  PROOF_TASKS,
   type Block,
   type Card,
   type ChatReply,
@@ -13,6 +14,9 @@ import {
   type Interaction,
   type ModelUpdate,
   type Plan,
+  type ProofSpec,
+  type ProofStep,
+  type ProofTask,
   type TutorStep
 } from './types'
 import { clamp, hashString, shuffle } from './util'
@@ -319,8 +323,51 @@ export function normalizeInteraction(raw: unknown, ctx: NormalizeContext): Inter
     }
     case 'free':
       return asFree()
+    case 'proof': {
+      const proof = normalizeProof(raw.proof ?? raw)
+      if (!proof) return asFree()
+      return { ...it, proof, prompt: prompt || 'Work through the proof.', allowVoice: true }
+    }
   }
   return asFree()
+}
+
+/**
+ * A proof card's spec. Steps without text are dropped; a fill step whose blanks are missing from its text (or have no
+ * accepted answers) is shown instead, a why step without a reason too; in an arranged proof written steps are shown
+ * (an empty box has no place in the order). Returns null when fewer than two steps remain or nothing is left to do.
+ */
+export function normalizeProof(raw: unknown): ProofSpec | null {
+  raw = jsonish(raw)
+  if (!isObj(raw)) return null
+  const claim = s(raw.claim).trim()
+  const arrange = raw.arrange === true
+  const rawSteps = jsonish(raw.steps)
+  const ids = new Set<string>()
+  const steps: ProofStep[] = (Array.isArray(rawSteps) ? rawSteps : [])
+    .map((x, i): ProofStep | null => {
+      if (typeof x === 'string') x = { md: x, task: 'shown' }
+      if (!isObj(x)) return null
+      const md = s(x.md ?? x.text ?? x.statement).trim()
+      if (!md) return null
+      let id = s(x.id).trim() || String(i + 1)
+      if (ids.has(id)) id = `${id}_${i}`
+      ids.add(id)
+      let task = (PROOF_TASKS as readonly string[]).includes(s(x.task)) ? (s(x.task) as ProofTask) : 'shown'
+      const why = ns(x.why)
+      const blanks = (Array.isArray(x.blanks) ? x.blanks : [])
+        .filter(isObj)
+        .map((b, j) => ({ id: s(b.id).trim() || String(j + 1), accepted: strArr(b.accepted) }))
+        .filter((b) => b.accepted.length && md.includes(`[[${b.id}]]`))
+      if (task === 'fill' && !blanks.length) task = 'shown'
+      if (task === 'why' && !why) task = 'shown'
+      if (task === 'write' && arrange) task = 'shown'
+      return { id, md: task === 'fill' ? md : md.replace(/\[\[([^\]]+)\]\]/g, '…'), why, task, blanks: task === 'fill' ? blanks : null, nudge: ns(x.nudge) }
+    })
+    .filter((x): x is ProofStep => !!x)
+  if (!claim || steps.length < 2) return null
+  if (!arrange && steps.every((x) => x.task === 'shown')) return null
+  return { claim, given: ns(raw.given), arrange, steps, reasons: strArr(raw.reasons) }
 }
 
 export function normalizeCard(raw: unknown, ctx: NormalizeContext): Card | null {

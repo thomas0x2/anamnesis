@@ -1,6 +1,7 @@
 // Prompt assembly. The system prompt = stable pedagogy rules + session context (goal, prerequisite
 // tree, script pages). It stays identical for every call in a session, so it is prompt-cached.
 // The user prompt carries what changes: learner model, transcript, and the task for this call.
+import { ASM_WIDGET_DOC, machineLevelCourse } from "./asmDoc";
 import type { CourseGraph } from "./graph";
 import { masteryMean, masterySd, retentionNow } from "./mastery";
 import type {
@@ -268,7 +269,8 @@ export function buildSystemPrompt(
   session: Session,
   pages: ScriptPage[],
 ): string {
-  return `${coreRules(course)}\n\n${sessionContext(course, graph, session, pages)}`;
+  const asm = machineLevelCourse(course) ? `\n\n${ASM_WIDGET_DOC}` : "";
+  return `${coreRules(course)}${asm}\n\n${sessionContext(course, graph, session, pages)}`;
 }
 
 // ---------------------------------------------------------------- learner model section

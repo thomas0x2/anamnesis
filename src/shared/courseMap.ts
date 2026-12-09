@@ -315,11 +315,17 @@ export function buildMapPrompt(x: MapPromptInput): string {
   for (const c of course.concepts.slice(0, 400)) out.push(`- ${c.id} [ch ${c.chapter}] ${c.title}${c.requires.length ? ` ← ${c.requires.join(', ')}` : ''}`)
   out.push(
     '',
-    `# New material: ${KIND_LABEL[material.kind]} "${material.title}" (${material.fileName}, ${material.numPages} pages)`,
+    `# New material: ${KIND_LABEL[material.kind]} "${material.title}" (${material.fileName}, ${material.numPages} ${/\.ipynb$/i.test(material.fileName) ? 'sections' : 'pages'})`,
     x.chunks > 1 ? `This is part ${x.chunk} of ${x.chunks}: pages ${x.pages[0]?.page}-${x.pages[x.pages.length - 1]?.page}. Earlier parts are already in the map above.` : ''
   )
-  if (x.outline.length) out.push('', 'Outline of the PDF:', ...x.outline.slice(0, 80).map((o) => `- ${o}`))
-  out.push('', 'Text extracted from the PDF (formulas may be garbled; rely on your own knowledge of the subject for the content, and on the text for structure, terms and labels):')
+  if (/\.ipynb$/i.test(material.fileName)) {
+    // a Jupyter notebook: its cells, in sections that stand for pages (see notebookPages)
+    if (x.outline.length) out.push('', 'Headings of the notebook (with their sections):', ...x.outline.slice(0, 80).map((o) => `- ${o}`))
+    out.push('', 'The cells of this Jupyter notebook (Markdown, and code in fences), split into sections; "page N" means section N wherever you cite pages. Setup cells (installs, imports, downloads) teach nothing: ignore them.')
+  } else {
+    if (x.outline.length) out.push('', 'Outline of the PDF:', ...x.outline.slice(0, 80).map((o) => `- ${o}`))
+    out.push('', 'Text extracted from the PDF (formulas may be garbled; rely on your own knowledge of the subject for the content, and on the text for structure, terms and labels):')
+  }
   for (const p of x.pages) out.push(`\n[page ${p.page}]\n${p.text.trim().slice(0, 6000)}`)
   return out.filter((l) => l !== '').join('\n')
 }

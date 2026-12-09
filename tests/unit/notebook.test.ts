@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSolutionNotebook, notebookForCheck, notebookKind, notebookText, notebookTitle, parseNotebook } from '../../src/shared/notebook'
+import { isNotebookFile, isSolutionNotebook, notebookForCheck, notebookKind, notebookPages, notebookText, notebookTitle, parseNotebook } from '../../src/shared/notebook'
 import { normalizeExercises } from '../../src/shared/gitlab'
 
 const nb = JSON.stringify({
@@ -47,5 +47,31 @@ describe('Jupyter notebooks as problem sets', () => {
   it('uses a notebook as the statement of a GitLab exercise without a README', () => {
     const [ex] = normalizeExercises([{ key: 'p1', projectId: 1, name: 'ex3', readme: null, notebook: nb }])
     expect(ex.readme).toContain('# Sheet 3: Newton')
+  })
+
+  it('splits a notebook into sections at headings for the course map', () => {
+    const long = 'x'.repeat(700)
+    const cells = parseNotebook(
+      JSON.stringify({
+        cells: [
+          { cell_type: 'markdown', source: '# Exercise session 2: Passive membrane' },
+          { cell_type: 'code', source: 'import numpy as np', outputs: [{ output_type: 'stream', text: 'ok' }] },
+          { cell_type: 'markdown', source: `## 1.1: Nernst equation <a name="1.1"></a>\n${long}` },
+          { cell_type: 'markdown', source: '   ' },
+          { cell_type: 'markdown', source: `## 1.2: GHK equation\n${long}` },
+          { cell_type: 'code', source: 'y'.repeat(5000) }
+        ]
+      })
+    )!
+    const { pages, outline } = notebookPages(cells)
+    expect(pages).toHaveLength(3)
+    expect(pages[0]).toContain('```python\nimport numpy as np\n```')
+    expect(pages[0]).toContain('Nernst')
+    expect(pages[0]).not.toContain('ok')
+    expect(pages[1].startsWith('## 1.2: GHK equation')).toBe(true)
+    expect(outline).toEqual(['Exercise session 2: Passive membrane (p. 1)', '  1.1: Nernst equation (p. 1)', '  1.2: GHK equation (p. 2)'])
+    expect(notebookPages([])).toEqual({ pages: [''], outline: [] })
+    expect(isNotebookFile('Serie/2_x.IPYNB')).toBe(true)
+    expect(isNotebookFile('lecture.pdf')).toBe(false)
   })
 })

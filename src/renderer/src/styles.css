@@ -2555,6 +2555,13 @@ kbd {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
   border-radius: var(--radius-sm);
 }
+.notebook-page {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 20px 24px;
+  overflow-x: auto;
+}
 .pdf-dim .pdf-page {
   filter: brightness(0.9) contrast(1.02);
 }

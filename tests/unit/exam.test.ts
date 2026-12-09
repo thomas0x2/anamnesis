@@ -217,6 +217,13 @@ describe('problem sets that live online (Code Expert, GitLab…)', () => {
     expect(onlineMaterial(t1).numPages).toBe(0)
   })
 
+  it('counts a notebook once: as its notebook task, not also as the material that extends the map', () => {
+    const t = newOnlineTask({ kind: 'exercises', title: '2 passive membrane' }, now)!
+    const prep: ExamPrep = { ...emptyPrep(), online: [{ ...t, notebook: { path: '/c/Serie/2_passive.ipynb', foundMtimeMs: 1, mtimeMs: 1 } }] }
+    const materials = [mat('s1', 'Serie1.pdf'), { ...mat('n2', '2_passive.ipynb'), path: '/c/Serie/2_passive.ipynb' }]
+    expect(workItems(materials, prep).sets.map((m) => m.id).sort()).toEqual([t.id, 's1'].sort())
+  })
+
   it('logs a result as evidence with less weight than a checked solution', () => {
     const t = newOnlineTask({ kind: 'exercises', title: 'Exercise 7', conceptIds: ['lists', 'malloc'] }, now)!
     const m = onlineMaterial(t)

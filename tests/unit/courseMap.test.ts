@@ -277,6 +277,15 @@ describe('extending a course map', () => {
     expect((mapSchema.required as string[]).sort()).toEqual(['chapters', 'concepts', 'exercises', 'links', 'note'])
   })
 
+  it('tells the mapper that a notebook comes in sections, not PDF pages', () => {
+    const course = buildCourse(base, emptyExtension())
+    const nb = { ...slides, fileName: '2_passive_membrane.ipynb', numPages: 3 }
+    const p = buildMapPrompt({ course, material: nb, pages: [{ page: 1, text: '## Nernst equation' }], chunk: 1, chunks: 1, outline: ['Nernst equation (p. 1)'] })
+    expect(p).toContain('3 sections')
+    expect(p).toContain('Jupyter notebook')
+    expect(p).not.toContain('Text extracted from the PDF')
+  })
+
   it('has a deterministic stand-in for the demo tutor', () => {
     const pages = Array.from({ length: 12 }, (_, i) => ({ page: i + 1, text: `Slide title ${i + 1}\nbody` }))
     const raw = fakeMapOutput(slides, pages, base)

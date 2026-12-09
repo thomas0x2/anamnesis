@@ -1,10 +1,12 @@
 // One page of the lecture notes, rendered with pdf.js onto a canvas; and the side drawer that peeks at a page.
+import { isNotebookFile } from '@shared/notebook'
 import { clamp } from '@shared/util'
 import type { RenderTask } from 'pdfjs-dist'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useApp } from '../engine/app'
 import { useStore } from '../engine/store'
 import { Icon } from './Icon'
+import { Markdown } from './Markdown'
 
 const DARK_PAGE = { background: '#111111', foreground: '#e6e6e6' }
 
@@ -14,10 +16,11 @@ export function PdfPage({ page, width, scale, dark = false }: { page: number; wi
   const ref = useRef<HTMLCanvasElement>(null)
   const [err, setErr] = useState<string | null>(null)
   const at = st === 'ready' ? app.script.locate(page) : null
+  const notebook = !!at && isNotebookFile(at.material.fileName)
 
   useEffect(() => {
     const canvas = ref.current
-    if (!at || !canvas) return
+    if (!at || !canvas || notebook) return
     let cancelled = false
     let task: RenderTask | null = null
     setErr(null)
@@ -55,6 +58,13 @@ export function PdfPage({ page, width, scale, dark = false }: { page: number; wi
   }, [app, page, width, scale, dark, st, at?.material.id, at?.local])
 
   if (!at) return <div className="empty">{st === 'ready' ? 'This page is not in the course materials.' : 'The course materials are not loaded.'}</div>
+  // a Jupyter notebook has no pages to draw: its section is shown as text (Markdown and code cells)
+  if (notebook)
+    return (
+      <div className="notebook-page" style={{ width: width ?? 'auto', maxWidth: '100%' }} aria-label={`${at.material.title}, section ${at.local}`}>
+        <Markdown text={app.script.pageText(page) || '(empty section)'} />
+      </div>
+    )
   return (
     <div>
       <canvas ref={ref} className="pdf-page" aria-label={`${at.material.title}, page ${at.local}`} />

@@ -150,7 +150,7 @@ export class BackgroundWork {
       const all = await backend.scanFolder(folder).catch(() => null)
       if (all && alive()) {
         const have = new Set(items.map((m) => m.path))
-        const fresh = all.filter((f) => f.name.toLowerCase().endsWith('.pdf') && !have.has(f.path) && !ignored.includes(f.path))
+        const fresh = all.filter((f) => /\.(pdf|ipynb)$/i.test(f.name) && !have.has(f.path) && !ignored.includes(f.path))
         if (fresh.length) {
           const now = nowIso()
           const added = fresh

@@ -46,7 +46,7 @@ export function MaterialsView(): ReactElement {
           <div className="sub" style={{ marginTop: 6 }}>
             {course.builtin
               ? `The course map ships with the app (${plural(course.concepts.length - fromMaterials, 'concept')}). Add slides, problem sets or exams and the map links them in.`
-              : `${plural(items.length, 'file')} · ${plural(course.concepts.length, 'concept')} in the map. Each PDF you add is read and extends the map.`}
+              : `${plural(items.length, 'file')} · ${plural(course.concepts.length, 'concept')} in the map. Each PDF or Jupyter notebook you add is read and extends the map.`}
           </div>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -272,7 +272,7 @@ function MaterialRow({ m, busy }: { m: Material; busy: boolean }): ReactElement 
         </div>
         <div className="tiny muted mat-meta">
           {m.fileName}
-          {m.numPages ? ` · ${m.numPages} pages` : ''}
+          {m.numPages ? ` · ${plural(m.numPages, /\.ipynb$/i.test(m.fileName) ? 'section' : 'page')}` : ''}
           {m.added.length ? ` · ${plural(m.added.length, 'new concept')}` : ''}
           {m.linked.length ? ` · ${m.linked.length} linked` : ''}
           {m.mappedAt ? ` · mapped ${relTime(m.mappedAt, new Date())}` : ''}

@@ -167,9 +167,12 @@ export const onlineTask = (prep: Pick<ExamPrep, 'online'>, id: string): OnlineTa
 // ---------------------------------------------------------------- what there is to do
 const byTitle = (a: Material, b: Material): number => a.title.localeCompare(b.title, undefined, { numeric: true }) || a.addedAt.localeCompare(b.addedAt)
 
-/** Problem sets are materials of kind "exercises", mock exams those of kind "exam", plus the tasks added as living online. */
+/**
+ * Problem sets are materials of kind "exercises", mock exams those of kind "exam", plus the tasks added as living
+ * online. A Jupyter notebook is a material only to extend the map: as work it is its notebook task (one entry).
+ */
 export function workItems(materials: Material[], prep?: Pick<ExamPrep, 'online'>): { sets: Material[]; mocks: Material[] } {
-  const all = [...materials, ...(prep?.online ?? []).map(onlineMaterial)]
+  const all = [...materials.filter((m) => !/\.ipynb$/i.test(m.fileName)), ...(prep?.online ?? []).map(onlineMaterial)]
   return {
     sets: all.filter((m) => m.kind === 'exercises').sort(byTitle),
     mocks: all.filter((m) => m.kind === 'exam').sort(byTitle)

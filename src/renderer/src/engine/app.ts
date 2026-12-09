@@ -538,7 +538,7 @@ export class AppController {
   /** Add PDFs to the course; they are read and mapped one after another. */
   async addFiles(files: FolderFile[]): Promise<number> {
     const have = new Set(this.materials.get().map((m) => m.path))
-    const fresh = files.filter((f) => f.name.toLowerCase().endsWith('.pdf') && !have.has(f.path))
+    const fresh = files.filter((f) => /\.(pdf|ipynb)$/i.test(f.name) && !have.has(f.path))
     if (!fresh.length) return 0
     const now = nowIso()
     const added = fresh
@@ -571,9 +571,9 @@ export class AppController {
     const all = await this.backend.scanFolder(folder).catch(() => null)
     if (!all) return 0
     await this.syncNotebooks(all.filter((f) => /\.ipynb$/i.test(f.name)))
-    const files = all.filter((f) => !/\.ipynb$/i.test(f.name))
+    // notebooks are problem sets (above) and materials too: what they teach extends the map like a PDF's text
     const have = new Set(this.materials.get().map((m) => m.path))
-    const fresh = files.filter((f) => !have.has(f.path) && !this.ignored.includes(f.path))
+    const fresh = all.filter((f) => !have.has(f.path) && !this.ignored.includes(f.path))
     if (autoAdd && fresh.length) {
       const n = await this.addFiles(fresh)
       if (n) this.toast({ kind: 'info', text: `Added ${n} new file${n === 1 ? '' : 's'} from the course folder.` })

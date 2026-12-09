@@ -5,6 +5,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { locatePage, pageLabel } from '@shared/courseMap'
+import { isNotebookFile, notebookPages, parseNotebook } from '@shared/notebook'
 import { findLabels, itemsToText, type LabelHit, type TextItemLike } from '@shared/pdfText'
 import type { ScriptPage } from '@shared/prompts'
 import type { Backend, Material } from '@shared/types'
@@ -110,6 +111,7 @@ export class MaterialLibrary {
 
   /** The PDF of a material, opened once (a few stay open). */
   doc(m: Material): Promise<PdfDoc> {
+    if (isNotebookFile(m.fileName)) return Promise.reject(new Error(`${m.fileName} is a Jupyter notebook, not a PDF.`))
     let p = this.docs.get(m.id)
     if (!p) {
       p = (async () => {
@@ -136,6 +138,7 @@ export class MaterialLibrary {
 
   /** Read a material's text once (pdf.js) and cache it. `offset` is the material's app page offset. */
   async index(m: Material, onProgress?: (f: number) => void): Promise<IndexResult> {
+    if (isNotebookFile(m.fileName)) return this.indexNotebook(m)
     const doc = await this.doc(m)
     const numPages = doc.numPages
     const pages: string[] = []
@@ -169,6 +172,22 @@ export class MaterialLibrary {
     await this.backend.writeJson(this.cacheName(m.id), { version: 1, size: m.size, numPages, pages, labels, outline } satisfies CachedIndex)
     if (m.offset !== null) {
       this.loaded.set(m.id, { material: { ...m, numPages }, pages, labels, outline })
+      this.items = this.items.map((x) => (x.id === m.id ? { ...x, numPages } : x))
+      this.refresh()
+    }
+    return { numPages, pages, outline }
+  }
+
+  /** A Jupyter notebook's cells, in sections that stand for pages (see notebookPages), cached like a PDF's text. */
+  private async indexNotebook(m: Material): Promise<IndexResult> {
+    const raw = m.path ? await this.backend.readNotebook(m.path).catch(() => null) : null
+    const cells = raw ? parseNotebook(raw) : null
+    if (!cells) throw new Error(`${m.fileName} could not be read as a Jupyter notebook. Is the file still at ${m.path ?? 'its place'}?`)
+    const { pages, outline } = notebookPages(cells)
+    const numPages = pages.length
+    await this.backend.writeJson(this.cacheName(m.id), { version: 1, size: m.size, numPages, pages, labels: [], outline } satisfies CachedIndex)
+    if (m.offset !== null) {
+      this.loaded.set(m.id, { material: { ...m, numPages }, pages, labels: [], outline })
       this.items = this.items.map((x) => (x.id === m.id ? { ...x, numPages } : x))
       this.refresh()
     }

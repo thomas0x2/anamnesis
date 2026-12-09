@@ -76,3 +76,35 @@ export function notebookTitle(name: string, cells: NbCell[] | null): string {
 export function notebookForCheck(name: string, cells: NbCell[]): string {
   return `${name} (Jupyter notebook, cells in order; outputs as last run):\n\n${notebookText(cells, { outputs: true })}`
 }
+
+/** A notebook file (by its name or path). */
+export const isNotebookFile = (name: string | null | undefined): boolean => !!name && /\.ipynb$/i.test(name)
+
+/**
+ * A notebook as material text for the course map: its cells in sections ("pages", the app's unit for every
+ * material), a new section at a heading once the current one has some text, or when it grows long; and the
+ * headings as the outline. Code is kept (in fences), outputs are not. Always at least one section.
+ */
+export function notebookPages(cells: NbCell[], max = 4000): { pages: string[]; outline: string[] } {
+  const pages: string[] = []
+  const outline: string[] = []
+  let cur = ''
+  const flush = (): void => {
+    if (cur.trim()) pages.push(cur.trim())
+    cur = ''
+  }
+  for (const c of cells) {
+    const src = c.source.replace(/\s+$/, '')
+    if (!src.trim()) continue
+    const part = c.type === 'code' ? '```python\n' + src + '\n```' : src
+    const heading = c.type === 'markdown' ? /^\s*(#{1,3})\s+(.+)$/m.exec(src) : null
+    if ((heading && cur.length >= 600) || (cur && cur.length + part.length > max)) flush()
+    if (heading && outline.length < 120) {
+      const title = heading[2].replace(/<[^>]+>/g, '').replace(/[*_`]/g, '').trim()
+      if (title) outline.push(`${'  '.repeat(Math.max(0, heading[1].length - 1))}${title} (p. ${pages.length + 1})`)
+    }
+    cur = cur ? `${cur}\n\n${part}` : part
+  }
+  flush()
+  return { pages: pages.length ? pages : [''], outline }
+}

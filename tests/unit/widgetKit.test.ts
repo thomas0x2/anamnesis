@@ -241,4 +241,46 @@ describe.skipIf(!chromium)('widget kit', () => {
     const r = await run(example)
     expect(r.errors).toEqual([])
   })
+
+  it('runs the neuron example in the tutor prompt', async () => {
+    const doc = readFileSync(resolve('src/shared/prompts.ts'), 'utf8')
+    const example = doc.slice(doc.indexOf('Neuron example:\nK.demo(') + 'Neuron example:\n'.length, doc.indexOf('\n\n# Built-in demos'))
+    expect(example.startsWith('K.demo(')).toBe(true)
+    const r = await run(example)
+    expect(r.errors).toEqual([])
+    expect(r.failed).toBe(false)
+    expect(r.text).toMatch(/spikes\s*[1-9]/)
+  })
+
+  it('simulates neurons with sensible numbers (K.neuro)', async () => {
+    const r = await run(
+      'K.demo({ plot: {}, draw(p, g) { g.fn(x => x) } })',
+      undefined,
+      `(() => { const N = K.neuro, rest = N.hh({ I: 0, t1: 30 }), fire = N.hh({ I: 10, t1: 100 }), lif = N.lif({ I: 2, t1: 1000 }), f = N.fhn({ I: 0.5 }), noisy = N.lif({ I: N.sum(1.4, N.noise({ sigma: 0.5 })), t1: 300 });
+        return { rest: rest.v[rest.v.length - 1], restSpikes: rest.spikes.length, rate: fire.rate, peak: Math.max(...fire.v), traceLen: fire.trace("n").length === fire.t.length,
+          lif: lif.rate, lifRate: N.lifRate(2), below: N.lifRate(1), rc: N.lif({ I: 5, vTh: Infinity }).spikes.length,
+          ek: N.nernst(5, 140), ghk: N.ghk(), fhn: f.spikes.length, fi: N.fI("hh", [5, 10]).map(x => x[1]), noisy: noisy.spikes.length,
+          pulse: N.hh({ I: N.pulses({ amp: 20, start: 5, width: 1, every: 20, n: 2 }), t1: 50 }).spikes.length, ttx: N.hh({ I: 10, block: { Na: true } }).spikes.length } })()`
+    )
+    expect(r.errors).toEqual([])
+    const n = r.probe as Record<string, number | boolean | number[]>
+    if (!n) return // no browser
+    expect(n.rest as number).toBeCloseTo(-65, 0)
+    expect(n.restSpikes).toBe(0)
+    expect(n.rate as number).toBeGreaterThan(50)
+    expect(n.peak as number).toBeGreaterThan(30)
+    expect(n.traceLen).toBe(true)
+    expect(Math.abs((n.lif as number) - (n.lifRate as number))).toBeLessThan(2)
+    expect(n.below).toBe(0)
+    expect(n.rc).toBe(0)
+    expect(n.ek as number).toBeCloseTo(-89.1, 0)
+    expect(n.ghk as number).toBeLessThan(-60)
+    expect(n.ghk as number).toBeGreaterThan(-80)
+    expect(n.fhn as number).toBeGreaterThan(2)
+    expect((n.fi as number[])[0]).toBe(0)
+    expect((n.fi as number[])[1]).toBeGreaterThan(50)
+    expect(n.noisy as number).toBeGreaterThan(0)
+    expect(n.pulse).toBe(2)
+    expect(n.ttx).toBe(0)
+  })
 })

@@ -30,7 +30,7 @@
 // once their materials are added.
 import { daysUntil, workItems, workState } from './exam'
 import { needsReteach, statusRank } from './mastery'
-import { openWork, rankConcepts, reviewCap, skippedConcepts } from './ordering'
+import { openWork, rankConcepts, reviewCap, skippedConcepts, solveNext } from './ordering'
 import { dueConcepts } from './selection'
 import type { ConceptStatus, ConceptTier, Course, CourseConcept, ExamPrep, LearnerModel, Material } from './types'
 
@@ -79,7 +79,7 @@ export interface SetPlan {
   conceptCount: number
 }
 
-export type StepKind = 'review' | 'learn' | 'date'
+export type StepKind = 'review' | 'solve' | 'learn' | 'date'
 
 export interface PlanStep {
   kind: StepKind
@@ -317,8 +317,22 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
     })
   }
 
-  // learn the concept the exam work needs most (see ordering.ts): it leads to the most topics of the
-  // problem sets and mock exams not done yet, and brings one of them closest to solvable
+  // one set at a time (see ordering.ts): a set whose topics are all covered is solved before learning on,
+  // while what it practises is fresh
+  const solve = solveNext(course.concepts, learner, ctx)
+  if (solve) {
+    const mock = solve.kind === 'exam'
+    steps.push({
+      kind: 'solve',
+      title: `Solve ${solve.material.title}`,
+      why: `You have covered every topic it practises. Solving it now, while they are fresh, makes them stick${mock ? '' : ' before the next set'}.`,
+      minutes: mock ? mockMinutes : setMinutes,
+      materialId: solve.material.id
+    })
+  }
+
+  // learn the next concept of the set the order works towards (see ordering.ts): the one with the fewest
+  // concepts left to learn, prerequisites first
   const top = rankConcepts(course.concepts, learner, ctx)[0]
   if (top) {
     const id = top.concept.id
@@ -335,7 +349,8 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
         : rest
           ? `${w.material.title} still needs it and ${rest === 1 ? 'one more topic' : `${rest} more topics`}.`
           : `It is the last topic ${w.material.title} needs: after it you can solve the whole ${w.kind === 'exam' ? 'exam' : 'set'}.`
-      if (top.value >= 3) why += ` It leads to ${top.value} topics across your problem sets and mock exams.`
+      if (top.target) why += ` One ${w.kind === 'exam' ? 'mock exam' : 'set'} at a time: it is the closest to solvable.`
+      else if (top.value >= 3) why += ` It leads to ${top.value} topics across your problem sets and mock exams.`
     }
     const again = needsReteach(learner.concepts[id])
     if (again) why = 'You missed it twice in a row in practice or review: a short teaching round rebuilds it before more reviews.'

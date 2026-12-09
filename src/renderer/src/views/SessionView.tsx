@@ -773,6 +773,8 @@ function DoneScreen({ sc }: { sc: SessionController }): ReactElement {
     return [...set].filter((id) => app.graph.get(id))
   }, [sum, s.goalConceptId, app.graph])
   const next = app.nextConcepts().filter((id) => !ids.includes(id))[0]
+  // one set at a time: once a set's topics are all covered, solving it comes before the next concept
+  const solve = app.setToSolve()
   const acc = sum && sum.items ? sum.correct / sum.items : null
   return (
     <>
@@ -828,6 +830,14 @@ function DoneScreen({ sc }: { sc: SessionController }): ReactElement {
         {ids.length > 0 && (
           <button className="btn primary" onClick={() => void app.startPractice(ids)}>
             <Icon name="dumbbell" size={16} /> Practice these now
+          </button>
+        )}
+        {solve && (
+          <button className="btn" title="You have covered every topic it practises: solve it while they are fresh" onClick={() => {
+              app.closeSession()
+              app.go({ name: 'exam', materialId: solve.material.id })
+            }}>
+            <Icon name="check" size={16} /> Solve {solve.material.title}
           </button>
         )}
         {next && (

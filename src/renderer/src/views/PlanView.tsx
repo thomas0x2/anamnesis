@@ -211,13 +211,15 @@ export async function runStep(app: AppController, courseId: string, s: PlanStep)
   if (s.kind === 'review') {
     await app.openIn(courseId, { name: 'course' })
     await app.startReview()
+  } else if (s.kind === 'solve' && s.materialId) {
+    await app.openIn(courseId, { name: 'exam', materialId: s.materialId })
   } else if (s.kind === 'learn' && s.conceptId) {
     await app.openIn(courseId, { name: 'course' })
     await app.startLearn(s.conceptId)
   } else await app.openIn(courseId, { name: 'exam' })
 }
 
-export const stepLabel = (s: PlanStep): string => (s.kind === 'review' ? 'Review' : s.kind === 'learn' ? 'Learn' : 'Set date')
+export const stepLabel = (s: PlanStep): string => (s.kind === 'review' ? 'Review' : s.kind === 'solve' ? 'Solve' : s.kind === 'learn' ? 'Learn' : 'Set date')
 
 function Step({ c, s }: { c: CoursePlan; s: PlanStep }): ReactElement {
   const app = useApp()

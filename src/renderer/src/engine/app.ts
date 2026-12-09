@@ -4,7 +4,7 @@
 import numcsJson from '@courses/numcs/course.json'
 import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, requeueAll, slug } from '@shared/courseMap'
 import { planCourse, REVIEW_MIN, type CourseSnapshot } from '@shared/scheduler'
-import { MAX_REVIEWS, optionalConcepts, reviewCap } from '@shared/ordering'
+import { MAX_REVIEWS, optionalConcepts, reviewCap, solveNext, type OpenWork } from '@shared/ordering'
 import { emptyCheatsheet, normalizeCheatItem, normalizeCheatsheet, normalizeRules, type CheatItem, type CheatRules, type Cheatsheet } from '@shared/cheatsheet'
 import { notebookForCheck, notebookText, parseNotebook } from '@shared/notebook'
 import { glCode, GL_NOTE, normalizeExercises, normalizeResolved, parseGitLabUrl, planGitLab } from '@shared/gitlab'
@@ -776,6 +776,11 @@ export class AppController {
   /** Concepts ready to learn in the active course, best first: the same order as the study plan (ordering.ts). */
   nextConcepts(learner: LearnerModel = this.state.get().learner): string[] {
     return this.graph.frontier(learner, { materials: this.materials.get(), prep: this.exam.get(), skipOptional: this.skipOptional })
+  }
+
+  /** The problem set (then mock exam) to solve before learning on: every topic it practises is covered (ordering.ts). */
+  setToSolve(learner: LearnerModel = this.state.get().learner): OpenWork | null {
+    return solveNext(this.course.concepts, learner, { materials: this.materials.get(), prep: this.exam.get() })
   }
 
   /** The setting "Skip optional concepts" (on by default): concepts no problem set or mock exam needs are left out. */

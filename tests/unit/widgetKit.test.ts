@@ -219,6 +219,61 @@ describe.skipIf(!chromium)('widget kit', () => {
     expect(d.lines).toBeGreaterThan(100)
   })
 
+  it('ends an arrow between two dots at their outlines, not their centres', async () => {
+    // the tip (polygon's first point) must sit outside the target dot, the shaft start outside the source dot
+    const probe =
+      "(() => { const s = document.querySelector('.k-plot svg'); const c = [...s.querySelectorAll('circle')].map(e => [+e.getAttribute('cx'), +e.getAttribute('cy'), +e.getAttribute('r')]); const tip = s.querySelector('polygon').getAttribute('points').split(' ')[0].split(',').map(Number); const ln = [...s.querySelectorAll('line')].pop(); return { c, tip, start: [+ln.getAttribute('x1'), +ln.getAttribute('y1')] } })()"
+    const r = await run(
+      `K.demo({ plot: { xMin: 0, xMax: 6, yMin: 0, yMax: 6, axes: false }, draw(p, g) {
+        g.points([[4, 3]], { color: "muted", r: 4 })
+        g.points([[2, 5]], { color: "brand", r: 7 })
+        g.arrow(4, 3, 2, 5, { color: "brand" })
+      } })`,
+      undefined,
+      probe
+    )
+    expect(r.errors).toEqual([])
+    const d = r.probe as { c: number[][]; tip: number[]; start: number[] }
+    const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1])
+    const [from, to] = d.c
+    expect(dist(d.tip, to)).toBeGreaterThanOrEqual(to[2])
+    expect(dist(d.tip, to)).toBeLessThan(to[2] + 6)
+    expect(dist(d.start, from)).toBeGreaterThanOrEqual(from[2])
+  })
+
+  it('ends an arrow at a handle outline and keeps it when trim is off', async () => {
+    const probe = "(() => { const s = document.querySelector('.k-plot svg'); return [...s.querySelectorAll('polygon')].map(e => e.getAttribute('points').split(' ')[0].split(',').map(Number)) })()"
+    const r = await run(
+      `K.demo({ plot: { xMin: 0, xMax: 6, yMin: 0, yMax: 6, axes: false }, draw(p, g) {
+        const h = g.handle("a", { x: 3, y: 3 })
+        g.arrow(0, 0, h[0], h[1])
+        g.arrow(6, 0, 3, 3, { trim: false })
+      } })`,
+      undefined,
+      probe
+    )
+    expect(r.errors).toEqual([])
+    const tips = r.probe as number[][]
+    // the trimmed tip stops short of the trim: false one, which reaches the handle centre
+    expect(Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1])).toBeGreaterThan(6)
+  })
+
+  it('ends a 3-D arrow at the outline of the dot it points at', async () => {
+    const probe =
+      "(() => { const s = document.querySelector('.k-space svg'); const c = s.querySelector('circle'); const tip = s.querySelector('polygon').getAttribute('points').split(' ')[0].split(',').map(Number); return { c: [+c.getAttribute('cx'), +c.getAttribute('cy'), +c.getAttribute('r')], tip } })()"
+    const r = await run(
+      `K.demo({ space: { xMin: -1, xMax: 1, yMin: -1, yMax: 1, zMin: -1, zMax: 1 }, draw(p, g) {
+        g.points([[1, 1, 1]], { r: 8 })
+        g.arrow([0, 0, 0], [1, 1, 1])
+      } })`,
+      undefined,
+      probe
+    )
+    expect(r.errors).toEqual([])
+    const d = r.probe as { c: number[]; tip: number[] }
+    expect(Math.hypot(d.tip[0] - d.c[0], d.tip[1] - d.c[1])).toBeGreaterThanOrEqual(d.c[2])
+  })
+
   it('adds a 3-D view that draw destructures next to a plot', async () => {
     const r = await run(`K.demo({ views: [K.plot({})], draw(p, [plot, scene]) { plot.fn(x => x * x); scene.surface((x, y) => x * x - y * y) } })`, undefined, drawn3)
     expect(r.errors).toEqual([])

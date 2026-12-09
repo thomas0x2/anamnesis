@@ -558,6 +558,7 @@
       return { fill: 'none', stroke: c, 'stroke-width': it.o.width || 2, 'stroke-dasharray': it.o.dash ? '6 5' : null, opacity: it.o.opacity, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }
     }
     var heads = []
+    var dots = [] // [x, y, r] in px: arrows that start or end on a dot stop at its outline
     this.list.forEach(function (it) {
       var d = it.data
       var o2 = it.o
@@ -587,6 +588,7 @@
         case 'points':
           d.forEach(function (p) {
             if (!(finite(p[0]) && finite(p[1]) && (!logY || p[1] > 0))) return
+            dots.push([X(p[0]), Y(p[1]), (o2.r || (o2.shape === 'x' ? 4.5 : 3.5)) + (o2.shape === 'o' ? 1 : 0.75)])
             if (o2.shape === 'x') crossPx(g, X(p[0]), Y(p[1]), o2.r || 4.5, c, o2.width || 2, o2.opacity)
             else sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: o2.r || 3.5, fill: o2.hollow || o2.shape === 'o' ? '#0b0b0b' : c, stroke: c, 'stroke-width': o2.shape === 'o' ? 2 : 1.5, opacity: o2.opacity }, g)
           })
@@ -596,6 +598,7 @@
             if (!finite(p[0]) || !finite(p[1])) return
             sv('line', { x1: X(p[0]), x2: X(p[0]), y1: Y(logY ? y0 : 0), y2: Y(p[1]), stroke: c, 'stroke-width': o2.width || 1.5, opacity: o2.opacity }, g)
             sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: o2.r || 3, fill: c }, g)
+            dots.push([X(p[0]), Y(p[1]), o2.r || 3])
           })
           break
         case 'bars': {
@@ -748,8 +751,14 @@
       if (o2.label && ['fn', 'path', 'points', 'stems', 'bars', 'area', 'level', 'segment'].indexOf(it.kind) >= 0) legend.push({ label: o2.label, c: c, dash: !!o2.dash, dot: it.kind === 'points' || it.kind === 'stems' })
       if (auto && ['fn', 'path', 'points', 'stems', 'bars', 'area', 'level'].indexOf(it.kind) >= 0) series++
     })
+    this.handles.forEach(function (hd) {
+      var p = self._state[hd.name]
+      dots.push([X(p[0]), Y(p[1]), (hd.o.r || (hd.o.shape === 'o' ? 5.5 : 6)) + (hd.o.shape === 'x' ? 0 : 1.25)])
+    })
     heads.forEach(function (a) {
-      arrowPx(a.g, X(a.d[0]), Y(a.d[1]), X(a.d[2]), Y(a.d[3]), a.c, a.w, 9, a.o.dash)
+      var e = [X(a.d[0]), Y(a.d[1]), X(a.d[2]), Y(a.d[3])]
+      if (a.o.trim !== false) e = trimToDots(e, dots)
+      if (e) arrowPx(a.g, e[0], e[1], e[2], e[3], a.c, a.w, 9, a.o.dash)
     })
 
     // handles: drawn on top, dragged with the pointer
@@ -813,6 +822,36 @@
   /** An × marker of half-size r px (poles). */
   function crossPx(g, x, y, r, c, width, opacity) {
     sv('path', { d: 'M' + (x - r) + ',' + (y - r) + 'L' + (x + r) + ',' + (y + r) + 'M' + (x - r) + ',' + (y + r) + 'L' + (x + r) + ',' + (y - r), stroke: c, 'stroke-width': width, 'stroke-linecap': 'round', fill: 'none', opacity: opacity }, g)
+  }
+  /**
+   * An arrow [ax, ay, bx, by] (px) whose start or tip lies on a dot [x, y, r] is cut back to that dot's
+   * outline (plus a small gap), so the head is not hidden under the dot it points at. Null when nothing
+   * is left (both ends on the same dot).
+   */
+  function trimToDots(e, dots, gap) {
+    gap = gap === undefined ? 2 : gap
+    var len = Math.hypot(e[2] - e[0], e[3] - e[1])
+    if (!(len > 1) || !dots.length) return e
+    var ux = (e[2] - e[0]) / len
+    var uy = (e[3] - e[1]) / len
+    // how far along the line, from point (x, y) in direction (dx, dy), until it leaves every dot it starts in
+    var out = function (x, y, dx, dy) {
+      var t = 0
+      dots.forEach(function (q) {
+        var R = q[2] + gap
+        var cx = x - q[0]
+        var cy = y - q[1]
+        var c = cx * cx + cy * cy - R * R
+        if (c >= 0) return
+        var b = cx * dx + cy * dy
+        t = Math.max(t, -b + Math.sqrt(b * b - c))
+      })
+      return t
+    }
+    var t0 = out(e[0], e[1], ux, uy)
+    var t1 = len - out(e[2], e[3], -ux, -uy)
+    if (t1 - t0 < 4) return t0 === 0 && t1 === len ? e : null
+    return [e[0] + ux * t0, e[1] + uy * t0, e[0] + ux * t1, e[1] + uy * t1, t0 / len, t1 / len]
   }
   function arrowPx(g, ax, ay, bx, by, c, width, head, dash) {
     var len = Math.hypot(bx - ax, by - ay)
@@ -1333,14 +1372,14 @@
     var legend = []
     var series = 0
     var lit = norm3([-0.35, 0.55, 0.75])
-    var hairline = function (a, b, c, wdt, o2, pieces) {
+    var hairline = function (a, b, c, wdt, o2, pieces, tag) {
       // a line cut into pieces so it sorts correctly against surfaces
       for (var s = 0; s < pieces; s++) {
         var p = [a[0] + ((b[0] - a[0]) * s) / pieces, a[1] + ((b[1] - a[1]) * s) / pieces, a[2] + ((b[2] - a[2]) * s) / pieces]
         var q = [a[0] + ((b[0] - a[0]) * (s + 1)) / pieces, a[1] + ((b[1] - a[1]) * (s + 1)) / pieces, a[2] + ((b[2] - a[2]) * (s + 1)) / pieces]
         var pp = proj(p)
         var pq = proj(q)
-        if (ok(pp) && ok(pq)) items.push({ t: 'seg', z: (pp[2] + pq[2]) / 2, a: pp, b: pq, c: c, w: wdt, o: o2 })
+        if (ok(pp) && ok(pq)) items.push({ t: 'seg', z: (pp[2] + pq[2]) / 2, a: pp, b: pq, c: c, w: wdt, o: o2, arrow: tag })
       }
     }
     var face = function (ns, fillRgb, o2, edge) {
@@ -1378,11 +1417,12 @@
         case 'segment': {
           var na = N(d[0])
           var nb = N(d[1])
-          hairline(na, nb, c, o2.width || 2, o2, 10)
+          var tag = o2.head && o2.trim !== false ? {} : undefined
+          hairline(na, nb, c, o2.width || 2, o2, 10, tag)
           if (o2.head) {
             var pa = proj(na)
             var pb = proj(nb)
-            if (ok(pa) && ok(pb)) items.push({ t: 'head', z: pb[2] + 0.02, a: pa, b: pb, c: c, w: o2.width || 2 })
+            if (ok(pa) && ok(pb)) items.push({ t: 'head', z: pb[2] + 0.02, a: pa, b: pb, c: c, w: o2.width || 2, arrow: tag })
           }
           break
         }
@@ -1474,6 +1514,50 @@
       }
       if (o2.label && it.kind !== 'text') legend.push({ label: o2.label, c: c, dash: !!o2.dash, dot: it.kind === 'points' })
       if (auto && it.kind !== 'text') series++
+    })
+    // arrows that start or end on a dot stop at its outline, shaft and head alike
+    var dots3 = []
+    items.forEach(function (q) {
+      if (q.t === 'dot') dots3.push([q.a[0], q.a[1], Math.max(1, q.r) + 0.6])
+    })
+    if (dots3.length)
+      items.forEach(function (q) {
+        if (q.t !== 'head' || !q.arrow) return
+        var e = trimToDots([q.a[0], q.a[1], q.b[0], q.b[1]], dots3)
+        q.cut = e ? [e[4] === undefined ? 0 : e[4], e[5] === undefined ? 1 : e[5]] : [1, 0]
+        q.arrow.cut = q.cut
+        q.arrow.line = [q.a[0], q.a[1], q.b[0], q.b[1]]
+        if (e) {
+          q.a = [e[0], e[1], q.a[2]]
+          q.b = [e[2], e[3], q.b[2]]
+        } else q.gone = true
+      })
+    items = items.filter(function (q) {
+      if (q.gone) return false
+      if (q.t !== 'seg' || !q.arrow || !q.arrow.cut) return true
+      var L = q.arrow.line
+      var dx = L[2] - L[0]
+      var dy = L[3] - L[1]
+      var l2 = dx * dx + dy * dy
+      if (!(l2 > 0)) return true
+      var at = function (p) {
+        return ((p[0] - L[0]) * dx + (p[1] - L[1]) * dy) / l2
+      }
+      var ta = at(q.a)
+      var tb = at(q.b)
+      var lo = Math.max(Math.min(ta, tb), q.arrow.cut[0])
+      var hi = Math.min(Math.max(ta, tb), q.arrow.cut[1])
+      if (hi - lo <= 1e-6) return false
+      var pt = function (t) {
+        return [L[0] + dx * t, L[1] + dy * t]
+      }
+      var s0 = ta <= tb ? lo : hi
+      var s1 = ta <= tb ? hi : lo
+      var A = pt(s0)
+      var B = pt(s1)
+      q.a = [A[0], A[1], q.a[2]]
+      q.b = [B[0], B[1], q.b[2]]
+      return true
     })
     items.sort(function (a, b) {
       return a.z - b.z

@@ -12,14 +12,18 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { arch, homedir, platform, tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { buildEnv } from './claudeCli'
+import { cleanAsmListing, definesStart, ensureImage, findDocker, linuxStatus, runInContainer, type ContainerRun } from './linuxContainer'
 import {
   allowedFlags,
+  DEFAULT_LINUX_IMAGE,
   elfAsmToMachO,
+  needsLinux,
   RUN_LIMITS,
   type CodeEnv,
   type CodeRunEvent,
   type CodeRunRequest,
   type CodeRunResult,
+  type LinuxEnv,
   type RunLanguage,
   type StopReason,
   type Toolchain
@@ -41,12 +45,24 @@ interface Detected {
   sandbox: 'seatbelt' | 'unshare' | 'none'
   /** folders under the home folder the program may read (python installs, site-packages) */
   readAllow: string[]
+  /** the docker command, for code that needs Linux on a computer that is not Linux x86-64 */
+  docker: string | null
+  /** the environment docker runs with (the user's own, so its context and credentials work) */
+  dockerEnv: NodeJS.ProcessEnv
 }
 
 interface Running {
   child: ChildProcess | null
   stop(reason: StopReason): void
 }
+
+export interface RunOptions {
+  /** Docker image for code that needs Linux; null: the app's own (DEFAULT_LINUX_IMAGE) */
+  linuxImage?: string | null
+}
+
+// ANAMNESIS_LINUX_VIA_DOCKER=1 sends Linux code through Docker even on Linux x86-64 (tests)
+const linuxNative = (): boolean => platform() === 'linux' && arch() === 'x64' && process.env.ANAMNESIS_LINUX_VIA_DOCKER !== '1'
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec'
 const isMac = platform() === 'darwin'
@@ -188,20 +204,16 @@ except BaseException:
 anam_rt.flush()
 `
 
-/** Assembly listing without the directives that only matter to the linker and debugger. */
-export function cleanAsmListing(s: string): string {
-  return s
-    .split('\n')
-    .filter((l) => !/^\s*\.(file|ident|addrsig|addrsig_sym|build_version|subsections_via_symbols|section\s+(\.note|"\.note|__DWARF)|cfi_\w+|loh)\b/.test(l))
-    .join('\n')
-}
+export { cleanAsmListing }
 
 export class CodeRunner {
   private detected: Promise<Detected> | null = null
   private runs = new Map<string, Running>()
 
-  async env(force = false): Promise<CodeEnv> {
-    return (await this.detect(force)).env
+  async env(force = false, opts: RunOptions = {}): Promise<CodeEnv> {
+    const d = await this.detect(force)
+    // Docker may have been started or stopped since: ask it each time
+    return { ...d.env, linux: await linuxStatus(d.docker, d.dockerEnv, imageOf(opts), linuxNative()) }
   }
 
   private detect(force = false): Promise<Detected> {
@@ -217,7 +229,7 @@ export class CodeRunner {
     for (const r of this.runs.values()) r.stop('stopped')
   }
 
-  async run(req: CodeRunRequest, onEvent: (e: CodeRunEvent) => void): Promise<CodeRunResult> {
+  async run(req: CodeRunRequest, onEvent: (e: CodeRunEvent) => void, opts: RunOptions = {}): Promise<CodeRunResult> {
     const t0 = Date.now()
     const d = await this.detect()
     const res: CodeRunResult = {
@@ -239,12 +251,16 @@ export class CodeRunner {
     const refuse = (error: string): CodeRunResult => ({ ...res, error, ms: Date.now() - t0 })
     const tc = d.env.toolchains.find((t) => t.language === req.language)
     if (!tc) return refuse(`Unknown language "${String(req.language)}".`)
-    if (!tc.available) return refuse(`${tc.hint ?? 'This language is not installed on this computer.'}`)
-    if (d.sandbox === 'none' && isMac) return refuse('The macOS sandbox (sandbox-exec) is not available, so the app does not run code.')
     const source = String(req.source ?? '')
     if (!source.trim()) return refuse('There is no code to run.')
     if (source.length > RUN_LIMITS.maxSourceChars) return refuse('The code is too long to run here.')
     if (this.runs.has(req.runId)) return refuse('This run is already going.')
+    // code that needs Linux (or assembly this computer cannot run) goes to a Linux x86-64 container
+    const compiled = req.language !== 'python'
+    const wantsLinux = compiled && req.target !== 'host' && (req.target === 'linux' || needsLinux(req.language, source) || (req.language === 'asm' && !tc.available))
+    if (wantsLinux && !linuxNative()) return this.runLinux(req, source, d, res, onEvent, opts)
+    if (!tc.available) return refuse(`${tc.hint ?? 'This language is not installed on this computer.'}`)
+    if (d.sandbox === 'none' && isMac) return refuse('The macOS sandbox (sandbox-exec) is not available, so the app does not run code.')
 
     const flags = allowedFlags(req.flags)
     const timeoutSec = Math.min(RUN_LIMITS.maxTimeoutSec, Math.max(1, Number(req.timeoutSec) || RUN_LIMITS.defaultTimeoutSec))
@@ -277,10 +293,11 @@ export class CodeRunner {
         const cpp = req.language === 'cpp'
         const compiler = cpp ? d.cxx! : d.cc!
         const files: string[] = []
+        const ownStart = req.language === 'asm' && !isMac && definesStart(source)
         if (req.language === 'asm') {
           await writeFile(join(dir, 'prog.s'), isMac ? elfAsmToMachO(source) : source)
           files.push('prog.s')
-          if (req.harness?.trim()) {
+          if (req.harness?.trim() && !ownStart) {
             await writeFile(join(dir, 'harness.c'), req.harness)
             files.push('harness.c')
           }
@@ -306,10 +323,14 @@ export class CodeRunner {
           emit('stdout', listing)
           return { ...res, ok: true, stage: 'done', exitCode: 0, compileOutput: c.stderr, stdout: listing, ms: Date.now() - t0 }
         }
-        await writeFile(join(dir, cpp ? 'linebuf.cpp' : 'linebuf.c'), LINEBUF)
-        files.push(cpp ? 'linebuf.cpp' : 'linebuf.c')
+        if (!ownStart) {
+          await writeFile(join(dir, cpp ? 'linebuf.cpp' : 'linebuf.c'), LINEBUF)
+          files.push(cpp ? 'linebuf.cpp' : 'linebuf.c')
+        }
         const warn = req.language === 'asm' ? (isMac ? [] : ['-Wa,--noexecstack']) : ['-Wall', '-Wextra']
-        const args = [...x64, ...sdk, ...std, '-g', '-O0', '-fno-omit-frame-pointer', ...warn, ...flags.ok.filter((f) => !/^-l/.test(f)), ...eigen, ...files, '-o', 'prog', '-lm', ...flags.ok.filter((f) => /^-l(?!m$)/.test(f))]
+        const args = ownStart
+          ? ['-nostdlib', '-static', '-g', ...warn, ...files, '-o', 'prog']
+          : [...x64, ...sdk, ...std, '-g', '-O0', '-fno-omit-frame-pointer', ...warn, ...flags.ok.filter((f) => !/^-l/.test(f)), ...eigen, ...files, '-o', 'prog', '-lm', ...flags.ok.filter((f) => /^-l(?!m$)/.test(f))]
         onEvent({ runId: req.runId, type: 'phase', phase: 'compiling' })
         const c = await this.exec(d, dir, env, [compiler, ...args], {
           compile: true,
@@ -368,6 +389,58 @@ export class CodeRunner {
     } finally {
       this.runs.delete(req.runId)
       void rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  }
+
+  /** Linux x86-64 in a throwaway Docker container (see linuxContainer.ts). */
+  private async runLinux(req: CodeRunRequest, source: string, d: Detected, base: CodeRunResult, onEvent: (e: CodeRunEvent) => void, opts: RunOptions): Promise<CodeRunResult> {
+    const t0 = Date.now()
+    const image = imageOf(opts)
+    const why = needsLinux(req.language, source) ? 'This code needs Linux (Linux system calls or headers)' : req.target === 'linux' ? 'This code is set to run on Linux' : 'Assembly needs an x86-64 Linux here'
+    const status: LinuxEnv = await linuxStatus(d.docker, d.dockerEnv, image, false)
+    if (!status.running) return { ...base, error: `${why}, which runs in Docker on this computer. ${status.hint ?? ''}`.trim(), ms: Date.now() - t0 }
+    const flags = allowedFlags(req.flags)
+    const timeoutSec = Math.min(RUN_LIMITS.maxTimeoutSec, Math.max(1, Number(req.timeoutSec) || RUN_LIMITS.defaultTimeoutSec))
+    let job: ContainerRun | null = null
+    let stopped: StopReason | null = null
+    this.runs.set(req.runId, {
+      child: null,
+      stop: (reason) => {
+        stopped ??= reason
+        job?.stop(reason)
+      }
+    })
+    try {
+      const note = (text: string): void => onEvent({ runId: req.runId, type: 'out', stream: 'compile', text })
+      if (flags.refused.length) note(`(ignored flags: ${flags.refused.join(' ')})\n`)
+      onEvent({ runId: req.runId, type: 'phase', phase: 'compiling' })
+      const img = await ensureImage(d.docker!, d.dockerEnv, image, note)
+      if (!img.ok) return { ...base, error: img.error ?? 'The Linux environment is not available.', ms: Date.now() - t0 }
+      if (stopped) return { ...base, stage: 'compile', stopped, ms: Date.now() - t0 }
+      job = runInContainer({
+        docker: d.docker!,
+        env: d.dockerEnv,
+        image,
+        runId: req.runId,
+        job: {
+          language: req.language,
+          source,
+          harness: req.harness ?? null,
+          flags: flags.ok,
+          emitAsm: !!req.emitAsm && req.language !== 'asm',
+          stdin: req.stdin ?? null,
+          timeoutSec,
+          linebuf: LINEBUF
+        },
+        base,
+        onEvent: (e) => onEvent(e.type === 'out' && e.stream === 'stdout' && req.emitAsm ? { ...e, text: cleanAsmListing(e.text) } : e)
+      })
+      if (stopped) job.stop(stopped)
+      const r = await job.done
+      if (req.emitAsm && r.ok) r.stdout = cleanAsmListing(r.stdout)
+      return r
+    } finally {
+      this.runs.delete(req.runId)
     }
   }
 
@@ -480,6 +553,8 @@ export class CodeRunner {
   }
 }
 
+const imageOf = (opts: RunOptions): string => opts.linuxImage?.trim() || DEFAULT_LINUX_IMAGE
+
 function killGroup(c: ChildProcess | null): void {
   if (!c?.pid) return
   try {
@@ -511,7 +586,7 @@ async function rssMb(pid: number | undefined): Promise<number | null> {
 function fallbackDetected(error: string): Detected {
   const toolchains: Toolchain[] = (['python', 'c', 'cpp', 'asm'] as RunLanguage[]).map((language) => ({ language, available: false, version: null, hint: `Could not look for compilers: ${error}` }))
   return {
-    env: { platform: platform(), arch: arch(), sandbox: 'none', toolchains, pythonPackages: [], eigen: false },
+    env: { platform: platform(), arch: arch(), sandbox: 'none', toolchains, pythonPackages: [], eigen: false, linux: { native: false, docker: false, running: false, version: null, image: DEFAULT_LINUX_IMAGE, hint: error } },
     path: process.env.PATH ?? '',
     python: null,
     pythonUserBase: null,
@@ -521,7 +596,9 @@ function fallbackDetected(error: string): Detected {
     x64: false,
     eigenDir: null,
     sandbox: 'none',
-    readAllow: []
+    readAllow: [],
+    docker: null,
+    dockerEnv: process.env
   }
 }
 
@@ -613,6 +690,7 @@ async function detect(): Promise<Detected> {
   const cxxVersion = cxx ? firstLine((await run(cxx, ['--version'])).out) : null
   const rosetta = isMac && cpu === 'arm64' ? existsSync('/Library/Apple/usr/libexec/oah/libRosettaRuntime') : false
   const x64 = cpu === 'x64' || rosetta
+  const docker = findDocker(path)
   const eigenDir = ['/opt/homebrew/include/eigen3', '/usr/local/include/eigen3', '/usr/include/eigen3'].find((p) => existsSync(join(p, 'Eigen', 'Dense'))) ?? null
 
   const ccHint = isMac ? 'Install Apple\'s command line tools: run "xcode-select --install" in Terminal.' : 'Install a C compiler (clang or gcc).'
@@ -633,7 +711,15 @@ async function detect(): Promise<Detected> {
     }
   ]
   return {
-    env: { platform: os, arch: cpu, sandbox: sandboxNote, toolchains, pythonPackages: pkgs, eigen: !!eigenDir },
+    env: {
+      platform: os,
+      arch: cpu,
+      sandbox: sandboxNote,
+      toolchains,
+      pythonPackages: pkgs,
+      eigen: !!eigenDir,
+      linux: { native: os === 'linux' && cpu === 'x64', docker: !!docker, running: false, version: null, image: DEFAULT_LINUX_IMAGE, hint: null }
+    },
     path,
     python,
     pythonUserBase: userBase,
@@ -643,7 +729,9 @@ async function detect(): Promise<Detected> {
     x64,
     eigenDir,
     sandbox,
-    readAllow: readAllow.filter((p) => p !== home && p.startsWith(home))
+    readAllow: readAllow.filter((p) => p !== home && p.startsWith(home)),
+    docker,
+    dockerEnv: { ...base, PATH: path }
   }
 }
 

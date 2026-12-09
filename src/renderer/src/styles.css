@@ -6652,3 +6652,11 @@ svg.pace {
   margin-top: 4px;
   color: var(--muted);
 }
+.run-status.long {
+  font-family: var(--font);
+  font-size: 12.5px;
+  max-width: 70%;
+}
+.run-output.run-error {
+  color: var(--brand);
+}

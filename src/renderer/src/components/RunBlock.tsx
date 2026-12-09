@@ -38,6 +38,8 @@ function statusText(r: CodeRunResult): string {
   return `Exit ${r.exitCode ?? '?'} · ${s}`
 }
 
+const where = (r: CodeRunResult | null): string => (r?.where === 'linux-container' ? ' · Linux (Docker)' : '')
+
 export function RunBlock({ spec, caption }: { spec: RunSpec; caption?: string | null }): ReactElement {
   const app = useApp()
   const enabled = useStore(app.settings, (s) => s.learning.runCode !== false)
@@ -77,7 +79,7 @@ export function RunBlock({ spec, caption }: { spec: RunSpec; caption?: string | 
     setElapsed(0)
     setPhase(spec.language === 'python' ? 'running' : 'compiling')
     const r = await app.backend.codeRun(
-      { runId, language: spec.language, source, stdin: showInput ? stdin : spec.stdin ?? null, harness: spec.harness ?? null, flags: spec.flags ?? null, emitAsm: spec.emitAsm ?? null },
+      { runId, language: spec.language, source, stdin: showInput ? stdin : spec.stdin ?? null, harness: spec.harness ?? null, flags: spec.flags ?? null, emitAsm: spec.emitAsm ?? null, target: spec.linux ? 'linux' : null },
       (e) => {
         if (!mounted.current || current.current !== runId) return
         if (e.type === 'phase') setPhase(e.phase)
@@ -196,8 +198,8 @@ export function RunBlock({ spec, caption }: { spec: RunSpec; caption?: string | 
               Input
             </button>
           )}
-          <span className={`run-status ${result && !result.ok ? 'bad' : ''}`} title={result?.sandbox ? `Isolated with ${result.sandbox}` : undefined}>
-            {busy ? `${phase === 'compiling' ? 'Compiling' : 'Running'}… ${(elapsed / 1000).toFixed(1)} s` : result ? statusText(result) : 'Runs on this computer, sandboxed'}
+          <span className={`run-status ${result && !result.ok ? 'bad' : ''} ${result?.stage === 'unavailable' ? 'long' : ''}`} title={result?.sandbox ? `Isolated with ${result.sandbox}` : undefined}>
+            {busy ? `${phase === 'compiling' ? 'Compiling' : 'Running'}… ${(elapsed / 1000).toFixed(1)} s` : result ? `${statusText(result)}${result.stage !== 'unavailable' ? where(result) : ''}` : spec.linux ? 'Runs in Linux (Docker), sandboxed' : 'Runs on this computer, sandboxed'}
           </span>
         </div>
       ) : (
@@ -218,6 +220,7 @@ export function RunBlock({ spec, caption }: { spec: RunSpec; caption?: string | 
         </div>
       )}
       {result && !busy && result.ok && !chunks.length && <div className="run-output empty small">No output.</div>}
+      {result && !busy && result.error && result.stage !== 'unavailable' && <div className="run-output small run-error">{result.error}</div>}
     </div>
   )
 }

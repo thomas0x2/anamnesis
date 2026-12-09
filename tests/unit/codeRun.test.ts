@@ -3,10 +3,11 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { agentTools, buildAgentSystemPrompt } from '../../src/shared/agentTools'
-import { allowedFlags, codeEnvLine, describeRun, elfAsmToMachO, runLanguage, runsNote, type CodeEnv, type CodeRunEvent, type CodeRunResult } from '../../src/shared/codeRun'
+import { allowedFlags, codeEnvLine, needsLinux, describeRun, elfAsmToMachO, runLanguage, runsNote, type CodeEnv, type CodeRunEvent, type CodeRunResult } from '../../src/shared/codeRun'
 import { normalizeBlock } from '../../src/shared/normalize'
 import { blockSchema } from '../../src/shared/schema'
 import { CodeRunner, seatbeltProfile, cleanAsmListing } from '../../src/node/codeRunner'
+import { containerScript, definesStart, splitAtMarker } from '../../src/node/linuxContainer'
 import { writeFileSync } from 'node:fs'
 import { course, emptyLearner, graph, NOW } from './helpers'
 
@@ -115,7 +116,7 @@ describe('run blocks and the tutor', () => {
   it('normalizes run blocks from the shapes models write', () => {
     expect(normalizeBlock({ type: 'run', run: { language: 'Python', source: '```python\nprint(1)\n```', title: 'One', autoRun: true } })).toEqual({
       type: 'run',
-      run: { language: 'python', source: 'print(1)\n', title: 'One', caption: null, stdin: null, harness: null, flags: null, emitAsm: false, autoRun: true }
+      run: { language: 'python', source: 'print(1)\n', title: 'One', caption: null, stdin: null, harness: null, flags: null, emitAsm: false, autoRun: true, linux: false }
     })
     const flat = normalizeBlock({ type: 'run', language: 'c', source: 'int main(){}', md: 'Try -O2' })
     expect(flat?.run?.language).toBe('c')
@@ -146,7 +147,8 @@ describe('run blocks and the tutor', () => {
       { language: 'asm', available: false, version: null, hint: 'needs Rosetta' }
     ],
     pythonPackages: ['numpy 2.1'],
-    eigen: false
+    eigen: false,
+    linux: { native: false, docker: true, running: true, version: '29.0', image: 'anamnesis-linux:ubuntu24.04', hint: null }
   }
 
   it('tells the tutor what this computer runs', () => {
@@ -156,6 +158,9 @@ describe('run blocks and the tutor', () => {
     expect(line).toContain('numpy 2.1')
     expect(line).toContain('Eigen is not installed')
     expect(line).toContain('Missing: x86-64 assembly')
+    expect(line).toContain('Linux x86-64 container')
+    const noDocker = codeEnvLine({ ...env, linux: { ...env.linux, running: false, hint: 'start Docker Desktop' } })!
+    expect(noDocker).toContain('cannot run now: start Docker Desktop')
     const none = codeEnvLine({ ...env, toolchains: env.toolchains.map((t) => ({ ...t, available: false })) })!
     expect(none).toMatch(/do not use run blocks/)
   })
@@ -239,4 +244,62 @@ describe('the runner (real processes)', () => {
     expect((await go({ language: 'rust' as never, source: 'x' })).r.stage).toBe('unavailable')
     expect((await go({ language: 'python', source: '   ' })).r.error).toMatch(/no code/)
   })
+})
+
+describe('Linux-only code goes to a Linux x86-64 container', () => {
+  it('recognises code that needs Linux', () => {
+    expect(needsLinux('asm', '\t.globl _start\n_start:\n\tmovq $60, %rax\n\tsyscall\n')).toBe(true)
+    expect(needsLinux('asm', 'f:\n\tmovl $1, %eax\n\tint $0x80\n')).toBe(true)
+    expect(needsLinux('asm', '\t.globl sum\nsum:\n\tleaq (%rdi,%rsi), %rax\n\tret # not a syscall\n')).toBe(false)
+    expect(needsLinux('c', '#include <sys/syscall.h>\nint main(){}')).toBe(true)
+    expect(needsLinux('c', '#include <unistd.h>\nint main(){ return syscall(SYS_getpid) > 0; }')).toBe(true)
+    expect(needsLinux('c', '#include <stdio.h>\nint main(){ puts("hi"); }')).toBe(false)
+    expect(needsLinux('python', 'import os')).toBe(false)
+    expect(definesStart('_start:\n')).toBe(true)
+    expect(definesStart('# _start: in a comment\nmain:\n')).toBe(false)
+  })
+
+  it('splits streamed output at markers, holding back a marker cut in two', () => {
+    expect(splitAtMarker('abc__ANAMNESIS_RUN__\nrest', '__ANAMNESIS_RUN__')).toEqual({ before: 'abc', found: true, after: '\nrest' })
+    expect(splitAtMarker('warning\n__ANAM', '__ANAMNESIS_RUN__')).toEqual({ before: 'warning\n', found: false, after: '__ANAM' })
+    expect(splitAtMarker('plain text', '__ANAMNESIS_RUN__')).toEqual({ before: 'plain text', found: false, after: '' })
+  })
+
+  it('writes the files into the container as text and runs the program under timeout', () => {
+    const job = { language: 'asm' as const, source: "_start:\n\tsyscall # it's\n", harness: null, flags: ['-O2', '-lpthread'], emitAsm: false, stdin: null, timeoutSec: 7, linebuf: '/* lb */' }
+    const sh = containerScript(job)
+    expect(sh).toContain(`echo '${Buffer.from(job.source).toString('base64')}' | base64 -d > prog.s`)
+    expect(sh).toContain('gcc -nostdlib -static')
+    expect(sh).not.toContain('linebuf.c')
+    expect(sh).toContain('timeout -s KILL 7 ./prog')
+    const c = containerScript({ ...job, language: 'c', source: 'int main(){}' })
+    expect(c).toContain("gcc -std=c17 -g -O0 -fno-omit-frame-pointer -Wall -Wextra '-O2' main.c linebuf.c -o prog -lm '-lpthread'")
+    expect(containerScript({ ...job, language: 'c', source: 'int f(){}', emitAsm: true })).not.toContain('./prog')
+  })
+
+  const dockerUp = has('docker', ['version', '--format', '{{.Server.Version}}'])
+  it.runIf(dockerUp && process.env.ANAMNESIS_DOCKER_TESTS === '1')(
+    'runs raw Linux syscalls in the container (set ANAMNESIS_DOCKER_TESTS=1; builds the image once)',
+    async () => {
+      process.env.ANAMNESIS_LINUX_VIA_DOCKER = '1'
+      try {
+        const r = await new CodeRunner().run(
+          {
+            runId: 'docker-test',
+            language: 'asm',
+            source: '\t.globl _start\n\t.text\n_start:\n\tmovq $1, %rax\n\tmovq $1, %rdi\n\tleaq msg(%rip), %rsi\n\tmovq $3, %rdx\n\tsyscall\n\tmovq $60, %rax\n\tmovq $7, %rdi\n\tsyscall\n\t.data\nmsg: .ascii "hi\\n"\n'
+          },
+          () => {}
+        )
+        expect(r.where).toBe('linux-container')
+        expect(r.stdout).toBe('hi\n')
+        expect(r.exitCode).toBe(7)
+        const slow = await new CodeRunner().run({ runId: 'docker-slow', language: 'c', source: 'int main(void){ for(;;); }', target: 'linux', timeoutSec: 1 }, () => {})
+        expect(slow.stopped).toBe('time')
+      } finally {
+        delete process.env.ANAMNESIS_LINUX_VIA_DOCKER
+      }
+    },
+    20 * 60_000
+  )
 })

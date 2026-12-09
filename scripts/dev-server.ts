@@ -132,7 +132,7 @@ const server = createServer((req, res) => {
           return send(res, 200, fake ? fakeCodeExpert(op) : { ok: false, signedIn: true, error: 'Code Expert sync works in the desktop app' })
         }
         case 'GET /api/code/env':
-          return send(res, 200, await code.env(url.searchParams.get('refresh') === '1'))
+          return send(res, 200, await code.env(url.searchParams.get('refresh') === '1', { linuxImage: (await loadSettings(store)).learning.linuxImage ?? null }))
         case 'POST /api/code/stop': {
           const { runId } = await body<{ runId: string }>(req)
           code.stop(String(runId))
@@ -142,11 +142,12 @@ const server = createServer((req, res) => {
         case 'POST /api/code/run': {
           const r = await body<CodeRunRequest>(req)
           res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
-          if (!(await loadSettings(store)).learning.runCode) {
+          const learning = (await loadSettings(store)).learning
+          if (!learning.runCode) {
             res.end(JSON.stringify({ result: { runId: r.runId, ok: false, stage: 'unavailable', error: 'Running code is turned off (Settings → Learning).', exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' } }) + '\n')
             return
           }
-          const result = await code.run(r, (event) => res.write(JSON.stringify({ event }) + '\n'))
+          const result = await code.run(r, (event) => res.write(JSON.stringify({ event }) + '\n'), { linuxImage: learning.linuxImage ?? null })
           res.end(JSON.stringify({ result }) + '\n')
           return
         }

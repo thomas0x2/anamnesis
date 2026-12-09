@@ -199,7 +199,8 @@ export function normalizeBlock(raw: unknown): Block | null {
         harness: language === 'asm' ? ns(r.harness) : null,
         flags: flags.length ? flags : null,
         emitAsm: (language === 'c' || language === 'cpp') && r.emitAsm === true,
-        autoRun: r.autoRun === true
+        autoRun: r.autoRun === true,
+        linux: r.linux === true
       }
       return b
     }

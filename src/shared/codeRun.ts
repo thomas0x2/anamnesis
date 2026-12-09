@@ -32,6 +32,8 @@ export interface CodeRunRequest {
   emitAsm?: boolean | null
   /** wall-clock limit for the program, seconds (clamped to RUN_LIMITS) */
   timeoutSec?: number | null
+  /** where to run: this computer, or Linux x86-64 (a Docker container when this computer is not that); null: decide from the code */
+  target?: 'host' | 'linux' | null
 }
 
 export const RUN_LIMITS = {
@@ -77,6 +79,8 @@ export interface CodeRunResult {
   truncated: boolean
   /** how the program was isolated, e.g. "macOS sandbox" or "limits only" */
   sandbox: string
+  /** where it ran: this computer or a Linux container */
+  where?: 'host' | 'linux-container'
 }
 
 export interface Toolchain {
@@ -97,6 +101,43 @@ export interface CodeEnv {
   /** python packages found (numpy, scipy, matplotlib, sympy) */
   pythonPackages: string[]
   eigen: boolean
+  /** Linux x86-64 for code that needs it (Linux system calls, _start), through Docker when this computer is not Linux x86-64 */
+  linux: LinuxEnv
+}
+
+export interface LinuxEnv {
+  /** this computer is Linux x86-64 itself: no container needed */
+  native: boolean
+  /** the docker command was found */
+  docker: boolean
+  /** the Docker engine answers */
+  running: boolean
+  version: string | null
+  /** the image Linux code runs in */
+  image: string
+  /** what to do when it cannot run */
+  hint: string | null
+}
+
+/** The image the app builds when none is set: the course setup (Ubuntu 24.04 LTS on x86-64) with gcc and binutils. */
+export const DEFAULT_LINUX_IMAGE = 'anamnesis-linux:ubuntu24.04'
+export const LINUX_DOCKERFILE = `FROM --platform=linux/amd64 ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc g++ libc6-dev binutils make gdb coreutils && rm -rf /var/lib/apt/lists/*
+`
+
+/** Code that only runs on Linux: Linux system calls, its own _start, Linux-only headers. */
+export function needsLinux(language: RunLanguage, source: string): boolean {
+  const s = source.replace(/\r/g, '')
+  if (language === 'asm') {
+    const code = s
+      .split('\n')
+      .map((l) => l.replace(/#.*$/, ''))
+      .join('\n')
+    return /\bsyscall\b|\bint\s+\$0x80\b|(^|\s)_start\s*:|\.globa?l\s+_start\b/m.test(code)
+  }
+  if (language === 'c' || language === 'cpp')
+    return /#\s*include\s*<(linux\/|sys\/(syscall|epoll|inotify|signalfd|eventfd|timerfd|prctl|sysinfo)\.h|asm\/|malloc\.h|features\.h)/.test(s) || /\bsyscall\s*\(\s*(SYS_|__NR_)/.test(s)
+  return false
 }
 
 // ------------------------------------------------------------ flags
@@ -238,18 +279,23 @@ export function codeEnvLine(env: CodeEnv | null): string | null {
   ]
   if (have.some((t) => t.language === 'python')) out.push(`Python packages: ${env.pythonPackages.length ? env.pythonPackages.join(', ') : 'none of numpy, scipy, matplotlib, sympy'}.`)
   if (have.some((t) => t.language === 'cpp')) out.push(env.eigen ? 'Eigen is installed (#include <Eigen/Dense>).' : 'Eigen is not installed.')
+  const lx = env.linux
+  if (lx.native) out.push('This computer is Linux x86-64: Linux system calls and _start work directly.')
+  else if (lx.docker && lx.running) out.push('Code that needs Linux (Linux syscalls, _start without libc, Linux-only headers) runs automatically in a Linux x86-64 container (Ubuntu 24.04, gcc) through Docker; set run.linux true to force it.')
+  else out.push(`Code that needs Linux (Linux syscalls, _start, Linux-only headers) cannot run now: ${lx.hint ?? 'Docker is not available'}. Prefer libc calls or a C harness, or tell the learner how to enable it.`)
   if (missing.length) out.push(`Missing: ${missing.map((t) => RUN_LANGUAGE_LABEL[t.language]).join(', ')}; do not use them.`)
   if (mac && have.some((t) => t.language === 'asm'))
     out.push(
       'Assembly runs as x86-64 Mach-O' +
         (env.arch === 'arm64' ? ' under Rosetta' : '') +
-        ': write it as in the course (Linux AT&T syntax); the app adds the leading underscores macOS needs and drops ELF-only directives. Linux syscalls (syscall, int $0x80) do not work: call C library functions (printf, exit) or return from a function a C harness calls.'
+        ': write it as in the course (Linux AT&T syntax); the app adds the leading underscores macOS needs and drops ELF-only directives.' +
+        (env.linux.running ? ' Assembly with Linux syscalls or its own _start goes to the Linux container instead.' : ' Linux syscalls (syscall, int $0x80) do not work here: call C library functions (printf, exit) or return from a function a C harness calls.')
     )
   return out.join(' ')
 }
 
 export const CODE_RUN_DOC = String.raw`# Running code (run blocks and run_code)
 The app can run short programs on the learner's own computer, isolated (separate process in a temp folder, no network, no access to their files, time and memory limits), and stream the output live. Languages: python (numpy, matplotlib figures appear as images), c, cpp (C++20), asm (x86-64 AT&T assembly, optionally linked with a C harness that holds main).
-- A run block (type "run") puts an editable snippet with Run, Stop and Reset on a card: run.language, run.source, optional run.title (2-4 words), run.caption (what to try, one sentence), run.stdin (input text), run.harness (asm only: a C file with main that calls the assembly function), run.flags (e.g. ["-O2"], ["-fsanitize=address"], ["-lm"]), run.emitAsm (c/cpp: show the x86-64 assembly the compiler makes instead of running), run.autoRun (run once when the card opens). The learner can change the code and rerun it; the card result tells you what they ran and what came out.
+- A run block (type "run") puts an editable snippet with Run, Stop and Reset on a card: run.language, run.source, optional run.title (2-4 words), run.caption (what to try, one sentence), run.stdin (input text), run.harness (asm only: a C file with main that calls the assembly function), run.flags (e.g. ["-O2"], ["-fsanitize=address"], ["-lm"]), run.emitAsm (c/cpp: show the x86-64 assembly the compiler makes instead of running), run.autoRun (run once when the card opens), run.linux (true: run in Linux x86-64 even if it would run here; Linux-only code goes there automatically). The learner can change the code and rerun it; the card result tells you what they ran and what came out.
 - Use run blocks when seeing a program behave teaches the idea: floating-point effects, cost growth with n, convergence orders, pointer and memory layout, integer overflow, what the compiler makes of a loop, undefined behaviour under a sanitizer. Keep snippets short (under ~40 lines), printing a few labelled values. Let the learner predict first: in a predict question show the code as a plain code block, then reveal with a run block on the next card. Never put a run block on a question whose answer the run gives away.
 - run_code runs a program for you alone (the learner does not see it): check a snippet before you show it, check a claim about output, or run the learner's code from platform_page. Its result is the exit code and output.`

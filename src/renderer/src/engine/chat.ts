@@ -630,6 +630,7 @@ export class ChatController {
             harness: typeof args.harness === 'string' ? args.harness : null,
             flags: Array.isArray(args.flags) ? args.flags.map(String) : null,
             emitAsm: args.emitAsm === true,
+            target: args.linux === true ? 'linux' : null,
             timeoutSec: Number(args.timeoutSec) || null
           },
           () => {}

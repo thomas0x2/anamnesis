@@ -277,12 +277,17 @@ function registerIpc(): void {
     return process.env.ANAMNESIS_FAKE === '1' ? fakeGitLab(op) : runGitLab(op, win)
   })
   // seconds since the last keyboard or mouse input anywhere on the computer (the study timer's inactivity pause)
-  ipcMain.handle('code:env', (_e, refresh: unknown) => code.env(refresh === true))
+  ipcMain.handle('code:env', async (_e, refresh: unknown) => code.env(refresh === true, { linuxImage: (await loadSettings(store)).learning.linuxImage ?? null }))
   ipcMain.handle('code:run', async (event, req: CodeRunRequest) => {
-    if (!(await loadSettings(store)).learning.runCode) return { runId: String(req?.runId), ok: false, stage: 'unavailable', error: 'Running code is turned off (Settings → Learning).', exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' }
-    return code.run(req, (e: CodeRunEvent) => {
-      if (!event.sender.isDestroyed()) event.sender.send('code:event', e)
-    })
+    const learning = (await loadSettings(store)).learning
+    if (!learning.runCode) return { runId: String(req?.runId), ok: false, stage: 'unavailable', error: 'Running code is turned off (Settings → Learning).', exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' }
+    return code.run(
+      req,
+      (e: CodeRunEvent) => {
+        if (!event.sender.isDestroyed()) event.sender.send('code:event', e)
+      },
+      { linuxImage: learning.linuxImage ?? null }
+    )
   })
   ipcMain.handle('code:stop', (_e, runId: unknown) => code.stop(String(runId)))
   ipcMain.handle('app:idle', () => powerMonitor.getSystemIdleTime())

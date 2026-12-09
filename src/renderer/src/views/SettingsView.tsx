@@ -24,6 +24,24 @@ export const STT_MODELS: { id: string; label: string }[] = [
 ]
 
 
+function LinuxImageInput({ value, onSave }: { value: string; onSave: (v: string) => void }): ReactElement {
+  const [v, setV] = useState(value)
+  useEffect(() => setV(value), [value])
+  return (
+    <input
+      className="input"
+      aria-label="Linux image"
+      placeholder="anamnesis-linux:ubuntu24.04 (default)"
+      value={v}
+      spellCheck={false}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v !== value && onSave(v)}
+      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      style={{ width: 280 }}
+    />
+  )
+}
+
 /** Which languages this computer can run, and how to get the missing ones. */
 function CodeEnvStatus({ on }: { on: boolean }): ReactElement | null {
   const app = useApp()
@@ -57,6 +75,14 @@ function CodeEnvStatus({ on }: { on: boolean }): ReactElement | null {
               {t.language === 'cpp' && t.available && <span> · {env.eigen ? 'Eigen' : 'no Eigen (brew install eigen)'}</span>}
             </div>
           ))}
+          <div className={env.linux.native || env.linux.running ? 'ok' : 'missing'}>
+            <span className="lang">Linux (Docker)</span>{' '}
+            {env.linux.native
+              ? 'not needed: this computer runs Linux x86-64'
+              : env.linux.running
+                ? `Docker ${env.linux.version ?? ''} · Linux-only code (system calls, _start) runs in ${env.linux.image}`
+                : env.linux.hint}
+          </div>
           <div className="sandbox">Isolation: {env.sandbox}.</div>
         </>
       )}
@@ -700,6 +726,14 @@ export function SettingsView(): ReactElement {
           >
             <Toggle on={s.learning.runCode !== false} onChange={(v) => save({ learning: { runCode: v } })} label="Let the tutor run code" />
           </Row>
+          {s.learning.runCode !== false && (
+            <Row
+              name="Linux image"
+              desc="Code that needs Linux (raw system calls, its own _start, Linux-only headers) runs in a throwaway Docker container: no network, read-only system, no privileges. Leave empty for the app's Ubuntu 24.04 image with gcc (built on first use), or name your course's Docker image."
+            >
+              <LinuxImageInput value={s.learning.linuxImage ?? ''} onSave={(v) => save({ learning: { linuxImage: v.trim() || null } })} />
+            </Row>
+          )}
           <Row name="Items per practice session">
             <span className="row" style={{ gap: 6 }}>
               <input type="range" min={4} max={16} value={s.learning.practiceItems} onChange={(e) => save({ learning: { practiceItems: Number(e.target.value) } })} />

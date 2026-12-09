@@ -72,7 +72,8 @@ export const blockSchema = obj(
           harness: { ...nstr, description: 'asm only: C source with main that calls the assembly' },
           flags: narr(str),
           emitAsm: nbool,
-          autoRun: nbool
+          autoRun: nbool,
+          linux: nbool
         },
         ['language', 'source']
       )

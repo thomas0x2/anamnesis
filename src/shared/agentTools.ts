@@ -180,7 +180,8 @@ export const RUN_CODE_TOOL: AgentToolDef = {
       harness: { ...nstr, description: 'asm only: C source with main that calls the assembly' },
       flags: { type: ['array', 'null'], items: str, description: 'compiler flags, e.g. ["-O2"], ["-fsanitize=address,undefined"]' },
       emitAsm: { type: ['boolean', 'null'], description: 'c/cpp: return the x86-64 assembly instead of running' },
-      timeoutSec: { type: ['integer', 'null'], description: 'wall-clock limit, 1-30 s' }
+      timeoutSec: { type: ['integer', 'null'], description: 'wall-clock limit, 1-30 s' },
+      linux: { type: ['boolean', 'null'], description: 'run in Linux x86-64 (container) even if it would run on this computer' }
     },
     required: ['language', 'source']
   }

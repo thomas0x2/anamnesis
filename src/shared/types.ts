@@ -380,6 +380,8 @@ export interface RunSpec {
   emitAsm?: boolean | null
   /** run once when the card opens */
   autoRun?: boolean | null
+  /** run in Linux x86-64 (a Docker container off Linux) even if it would run here */
+  linux?: boolean | null
 }
 
 export interface Block {
@@ -795,6 +797,8 @@ export interface Settings {
     skipOptional: boolean
     /** the tutor may run code on this computer (run blocks, run_code), sandboxed */
     runCode: boolean
+    /** Docker image for code that needs Linux (null: the app's Ubuntu 24.04 image, built on first use) */
+    linuxImage?: string | null
   }
   /** study time and breaks: the tutor suggests a break after workMin minutes of study (see studyTime.ts) */
   breaks: BreakSettings

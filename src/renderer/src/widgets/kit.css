@@ -304,3 +304,15 @@ input {
   font-size: 11.5px;
   color: var(--muted);
 }
+
+/* 3-D views: drag to turn */
+.k-svg3 {
+  cursor: grab;
+}
+.k-svg3:active {
+  cursor: grabbing;
+}
+.k-hint {
+  fill: var(--faint);
+  font-size: 10.5px;
+}

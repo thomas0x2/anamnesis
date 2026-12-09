@@ -93,6 +93,22 @@ Plot methods (data coordinates; style o: color = 0-3 for the series colours, "br
 g.fn(x => y, o) · g.curve(t => [x, y], t0, t1, o) · g.path([[x, y], ...], o) · g.points(pts, o) · g.stems(pts, o) · g.bars(pts, o) · g.line(x1, y1, x2, y2, o) · g.arrow(x1, y1, x2, y2, o) · g.vline(x, o) · g.hline(y, o) · g.area(f, a, b, o) · g.rect(x, y, w, h, o) (o.fill, o.label) · g.circle(x, y, r, o) · g.text(x, y, "s", o) (o.anchor "start", "middle" or "end") · g.field((x, y) => [u, v], o) (direction field, phase portrait) · g.heat((x, y) => v, o) · g.level((x, y) => v, [levels], o) (level curves) · g.handle("name", { x, y, axis: "x", "y" or "xy", label }) returns the draggable point [x, y], kept in p.name · g.set({ yMin, yMax }) changes the range inside draw.
 Panel methods (no axes: memory, arrays, registers, data structures, bit patterns): g.cells(values, { title, labels, index, highlight: [i, ...] or { i: colour } }) · g.bits(value, width, { title, groups: [1, 8, 23], labels: ["sign", "exponent", "fraction"] }) · g.tags([label or { label, color }]) · g.text("s").
 Readout: out("label", value) (numbers are formatted) · out.note("sentence", tone) · out.table(headers, rows).
+3-D view (the learner drags it to turn it, double-click resets; z is up): space: { xMin, xMax, yMin, yMax, zMin, zMax, xLabel, yLabel, zLabel, equal, yaw, pitch, spin, height, title } instead of plot, or K.space({ ... }) among views. A missing range is fitted to what is drawn; equal: true for true shapes (spheres, angles, lengths). Points are [x, y, z]. Same style o as plots:
+g.points([[x, y, z], ...], o) · g.path(pts, o) · g.curve(t => [x, y, z], t0, t1, o) · g.line([x, y, z], [x, y, z], o) · g.arrow(from, to, o) · g.vector([vx, vy, vz], { from: [x, y, z] }) · g.surface((x, y) => z, { x: [a, b], y: [c, d], n }) (graph of f, coloured by height unless o.color; x and y default to the view's range) · g.param((u, v) => [x, y, z], u0, u1, v0, v1, o) (parametric surface: sphere, cylinder, torus, a surface of revolution) · g.plane([a, b, c], d, o) (the plane a·x + b·y + c·z = d, cut to the box, see-through) · g.text([x, y, z], "s", o).
+Use a 3-D view when the third dimension is the point: graphs z = f(x, y) with tangent planes, gradients and directional derivatives, a surface next to its level curves (a plot with g.level beside it), parametric curves (helix, tangent and normal vectors), parametric surfaces, vectors, cross products, planes and lines in space, a 3×3 matrix acting on the unit cube, grids and point clouds (n^d evaluations, sampling), 3-D trajectories (Lorenz). Stay in 2-D when the idea reads flat. Keep it to a few objects and meshes to n ≤ 40.
+3-D example:
+K.demo({
+  params: { x0: K.slider({ label: "x₀", min: -1.5, max: 1.5, step: 0.05, value: 0.8 }), y0: K.slider({ label: "y₀", min: -1.5, max: 1.5, step: 0.05, value: -0.5 }) },
+  space: { xMin: -2, xMax: 2, yMin: -2, yMax: 2, zMin: -1, zMax: 5, zLabel: "f" },
+  draw(p, g, out) {
+    const f = (x, y) => x * x + y * y / 2, fx = 2 * p.x0, fy = p.y0, z0 = f(p.x0, p.y0)
+    g.surface(f)
+    g.plane([-fx, -fy, 1], z0 - fx * p.x0 - fy * p.y0, { color: "brand", label: "tangent plane" })
+    g.points([[p.x0, p.y0, z0]], { color: "brand", r: 5 })
+    g.vector([fx, fy, 0], { from: [p.x0, p.y0, -1], color: 0, label: "∇f" })
+    out("∇f", "(" + K.fmt(fx) + ", " + K.fmt(fy) + ")")
+  }
+})
 Helpers: K.fmt(v, digits) · K.linspace(a, b, n) · K.range(n) · K.clamp(v, lo, hi) · K.ode((t, y) => dy, y0, t0, t1, n) (RK4; y a number or an array; returns { t, y }) · K.rand(seed) (seeded, with .normal()) · K.color(i).
 Example:
 K.demo({

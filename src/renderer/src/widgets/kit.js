@@ -586,7 +586,9 @@
         }
         case 'points':
           d.forEach(function (p) {
-            if (finite(p[0]) && finite(p[1]) && (!logY || p[1] > 0)) sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: o2.r || 3.5, fill: o2.hollow ? '#0b0b0b' : c, stroke: c, 'stroke-width': 1.5, opacity: o2.opacity }, g)
+            if (!(finite(p[0]) && finite(p[1]) && (!logY || p[1] > 0))) return
+            if (o2.shape === 'x') crossPx(g, X(p[0]), Y(p[1]), o2.r || 4.5, c, o2.width || 2, o2.opacity)
+            else sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: o2.r || 3.5, fill: o2.hollow || o2.shape === 'o' ? '#0b0b0b' : c, stroke: c, 'stroke-width': o2.shape === 'o' ? 2 : 1.5, opacity: o2.opacity }, g)
           })
           break
         case 'stems':
@@ -756,7 +758,9 @@
       var c = color(hd.o.color === undefined ? 'brand' : hd.o.color)
       var g = sv('g', { class: 'k-handle' }, topG)
       sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: 13, fill: 'transparent' }, g)
-      sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: hd.o.r || 6, fill: c, stroke: '#0b0b0b', 'stroke-width': 2 }, g)
+      if (hd.o.shape === 'x') crossPx(g, X(p[0]), Y(p[1]), hd.o.r || 6, c, 3)
+      else if (hd.o.shape === 'o') sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: hd.o.r || 5.5, fill: '#0b0b0b', stroke: c, 'stroke-width': 2.5 }, g)
+      else sv('circle', { cx: X(p[0]), cy: Y(p[1]), r: hd.o.r || 6, fill: c, stroke: '#0b0b0b', 'stroke-width': 2 }, g)
       if (hd.o.label) sv('text', { x: X(p[0]) + 10, y: Y(p[1]) - 9, class: 'k-label' }, g).textContent = hd.o.label
       g.addEventListener('pointerdown', function (e) {
         e.preventDefault()
@@ -806,6 +810,10 @@
     })
   }
 
+  /** An × marker of half-size r px (poles). */
+  function crossPx(g, x, y, r, c, width, opacity) {
+    sv('path', { d: 'M' + (x - r) + ',' + (y - r) + 'L' + (x + r) + ',' + (y + r) + 'M' + (x - r) + ',' + (y + r) + 'L' + (x + r) + ',' + (y - r), stroke: c, 'stroke-width': width, 'stroke-linecap': 'round', fill: 'none', opacity: opacity }, g)
+  }
   function arrowPx(g, ax, ay, bx, by, c, width, head, dash) {
     var len = Math.hypot(bx - ax, by - ay)
     if (!(len > 1)) return
@@ -1907,7 +1915,8 @@
     } catch (e) {
       namedViews = {}
     }
-    if (views.length > 1) viewsEl.className = 'k-views k-views-' + (spec.layout === 'column' ? 'col' : 'row')
+    var grid = spec.layout === 'grid' && views.length > 2
+    if (views.length > 1) viewsEl.className = 'k-views k-views-' + (grid ? 'grid' : spec.layout === 'column' ? 'col' : 'row')
     var controls = el('div', 'k-controls', root)
     var readout = el('div', 'k-readout', root)
 
@@ -2114,7 +2123,7 @@
           }
         }
         var width = viewsEl.clientWidth || document.documentElement.clientWidth || 600
-        var each = views.length > 1 && spec.layout !== 'column' ? (width - 16 * (views.length - 1)) / views.length : width
+        var each = grid ? (width - 16) / 2 : views.length > 1 && spec.layout !== 'column' ? (width - 16 * (views.length - 1)) / views.length : width
         views.forEach(function (v) {
           if (!(v instanceof Panel)) v._render(Math.max(160, Math.floor(each)))
         })

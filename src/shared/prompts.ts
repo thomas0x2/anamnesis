@@ -1,6 +1,7 @@
 // Prompt assembly. The system prompt = stable pedagogy rules + session context (goal, prerequisite
 // tree, script pages). It stays identical for every call in a session, so it is prompt-cached.
 // The user prompt carries what changes: learner model, transcript, and the task for this call.
+import { CONTROL_KIT_DOC, isControlCourse } from "./controlKitDoc";
 import type { CourseGraph } from "./graph";
 import { masteryMean, masterySd, retentionNow } from "./mastery";
 import type {
@@ -205,6 +206,8 @@ export function coreRules(course: Course): string {
     .replace(`- code: code.language "python", code.source.`, `- code: code.language${code ? ` (usually "${code.toLowerCase().split(/[ ,(]/)[0]}")` : ""}, code.source.`)
     .replace("# Built-in demos (ready-made, from numerical analysis; id: what it shows; params)", "# Built-in demos (ready-made, from numerical analysis; id: what it shows; params)\nThey fit this course only where it uses numerical analysis; otherwise build a widget.")
     .replace(`misconceptions: newly observed ones (status active) or ones now clearly fixed (status resolved), phrased as the wrong belief ("thinks the DFT returns values on the fine grid").`, `misconceptions: newly observed ones (status active) or ones now clearly fixed (status resolved), phrased as the wrong belief ("thinks an array name is a modifiable pointer").`);
+  // course-specific parts of the widget kit, right after the general kit doc
+  if (isControlCourse(course)) r = r.replace("\n\n# Built-in demos", () => `\n\n${CONTROL_KIT_DOC}\n\n# Built-in demos`);
   return r;
 }
 

@@ -120,6 +120,8 @@ export interface CourseExtension {
   patches: Record<string, { sources?: ConceptSource[]; exercises?: ConceptSource[] }>
   /** parts of each material already merged into this map (saved with the map, so a resumed build never adds a part twice) */
   done?: Record<string, number>
+  /** the concepts the last prerequisite review saw (see prereqReview.ts); a review runs again once they change */
+  prereqsFor?: string
 }
 
 /** A course the learner created (stored in the data folder, not the repository). */

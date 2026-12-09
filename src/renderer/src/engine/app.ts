@@ -2,7 +2,7 @@
 // rewards, routing and the active session. Each course keeps its own learner model; the learner's
 // profile (how they like to learn) is shared by all courses.
 import numcsJson from '@courses/numcs/course.json'
-import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, requeueAll, slug } from '@shared/courseMap'
+import { buildCourse, emptyExtension, metaToCourse, newMaterial, reclassifyMaterials, removeMaterial, requeueAll, slug, sortForReading } from '@shared/courseMap'
 import { planCourse, REVIEW_MIN, type CourseSnapshot } from '@shared/scheduler'
 import { MAX_REVIEWS, optionalConcepts, reviewCap, solveNext, type OpenWork } from '@shared/ordering'
 import { emptyCheatsheet, normalizeCheatItem, normalizeCheatsheet, normalizeRules, type CheatItem, type CheatRules, type Cheatsheet } from '@shared/cheatsheet'
@@ -541,9 +541,7 @@ export class AppController {
     const fresh = files.filter((f) => /\.(pdf|ipynb)$/i.test(f.name) && !have.has(f.path))
     if (!fresh.length) return 0
     const now = nowIso()
-    const added = fresh
-      .sort((a, b) => a.rel.localeCompare(b.rel, undefined, { numeric: true }))
-      .map((f) => newMaterial({ path: f.path, name: f.name, rel: f.rel, size: f.size, mtimeMs: f.mtimeMs }, uid('m_'), now))
+    const added = sortForReading(fresh).map((f) => newMaterial({ path: f.path, name: f.name, rel: f.rel, size: f.size, mtimeMs: f.mtimeMs }, uid('m_'), now))
     this.materials.set((xs) => [...xs, ...added])
     this.pending.set((p) => p.filter((f) => !fresh.some((x) => x.path === f.path)))
     await this.saveMaterials()

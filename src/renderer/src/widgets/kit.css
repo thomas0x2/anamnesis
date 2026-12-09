@@ -53,6 +53,15 @@ input {
   flex: 1 1 0;
   min-width: 0;
 }
+.k-views-grid {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 14px 16px;
+}
+.k-views-grid > .k-view {
+  flex: 0 0 calc(50% - 8px);
+  min-width: 0;
+}
 .k-view-title {
   font-size: 13px;
   font-weight: 600;

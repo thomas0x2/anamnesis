@@ -2,6 +2,7 @@
 // tree, script pages). It stays identical for every call in a session, so it is prompt-cached.
 // The user prompt carries what changes: learner model, transcript, and the task for this call.
 import { ASM_WIDGET_DOC, machineLevelCourse } from "./asmDoc";
+import { CONTROL_KIT_DOC, isControlCourse } from "./controlKitDoc";
 import type { CourseGraph } from "./graph";
 import { masteryMean, masterySd, retentionNow } from "./mastery";
 import type {
@@ -124,6 +125,25 @@ K.demo({
   }
 })
 Keep a widget to one idea, 1-4 controls and under ~60 lines. Make the thing to notice stand out (colour "brand", a readout) and let the caption say what to try or predict. Check the code before you send it (names, array shapes, how many views draw gets, division by zero): a broken widget costs the learner time. If a card result says a widget failed, fix it.
+Neuron models (K.neuro; units mV, ms, mM, °C; every simulation returns arrays t, v, ... plus spikes (times), rate (Hz), isi and trace(key) = [[t, value], ...] for g.path):
+K.neuro.lif({ I, tau: 10, R: 10, vRest: -65, vTh: -50, vReset, tRef: 2, vPeak: 20, t1: 100, dt }) (leaky integrate-and-fire, R in MΩ, I in nA; vTh: Infinity is the plain RC membrane; v shows each spike as a line to vPeak) · K.neuro.lifRate(I, o) (its rate for a constant I, 0 below rheobase) · K.neuro.hh({ I, t1: 50, temp: 6.3, gNa: 120, gK: 36, gL: 0.3, ENa: 50, EK: -77, EL, C: 1, block: { Na, K }, v0 }) (Hodgkin-Huxley, I in µA/cm², rest -65 mV, repetitive firing from about 6.3; returns v, m, h, n, INa, IK, IL, I) · K.neuro.rates(V, { temp }) (αm ... βn, mInf, hInf, nInf, tauM, tauH, tauN at V, to plot gating curves) · K.neuro.fhn({ I, a: 0.7, b: 0.8, eps: 0.08, v0, w0, t1: 200 }) (FitzHugh-Nagumo; returns v, w, orbit() = [[v, w], ...], field for g.field, vNull(v) and wNull(v) for the nullclines with g.fn) · K.neuro.fI("lif" or "hh", currents, o) ([[I, rate], ...], the f-I curve) · K.neuro.nernst(cOut, cIn, z, T) · K.neuro.ghk({ K: { p, out, in }, Na: {...}, Cl: {...} }, T) (monovalent ions; missing fields default to K.neuro.ions, typical mammalian values) · K.neuro.spikes(t, v, threshold).
+Input I is a number or a function of t: K.neuro.step(amp, on, off) · K.neuro.pulses({ amp, start, width, every, n }) · K.neuro.noise({ mean, sigma, dt, seed }) · K.neuro.sum(a, b, ...).
+Use them for membranes and single neurons (equilibrium potentials, the RC membrane, integrate-and-fire, action potentials and gating, refractoriness, rheobase and f-I curves, excitability and the phase plane). Plot v(t) with the spikes in "brand" (g.vline or g.points) and the input current in a short second plot (height 90) under it; gating variables m, h, n in colours 0-2. Let the learner inject the current and predict before they look (Does a 5 µA/cm² step fire? Where do the nullclines cross?).
+Neuron example:
+K.demo({
+  params: { I: K.slider({ label: "I (µA/cm²)", min: 0, max: 20, step: 0.5, value: 10 }), on: K.slider({ label: "pulse length (ms)", min: 1, max: 40, step: 1, value: 30 }), na: K.toggle({ label: "block Na⁺ (TTX)", value: false }) },
+  views: [K.plot({ xMin: 0, xMax: 50, yMin: -90, yMax: 50, xLabel: "t (ms)", yLabel: "V (mV)", height: 200 }), K.plot({ xMin: 0, xMax: 50, yMin: 0, yMax: 1, xLabel: "t (ms)", yLabel: "gate", height: 140 })], layout: "column",
+  draw(p, [vp, gp], out) {
+    const sim = K.neuro.hh({ I: K.neuro.step(p.I, 5, 5 + p.on), t1: 50, block: { Na: p.na } })
+    vp.path(sim.trace("v"), { label: "V" })
+    for (const s of sim.spikes) vp.vline(s, { color: "brand", dash: true })
+    gp.path(sim.trace("m"), { color: 0, label: "m" })
+    gp.path(sim.trace("h"), { color: 1, label: "h" })
+    gp.path(sim.trace("n"), { color: 2, label: "n" })
+    out("spikes", sim.spikes.length)
+    out("rate", sim.spikes.length > 1 ? K.fmt(1000 / sim.isi[sim.isi.length - 1]) + " Hz" : "–")
+  }
+})
 
 # Built-in demos (ready-made, from numerical analysis; id: what it shows; params)
 - interpolation: polynomial interpolation of f with n+1 nodes, equispaced or Chebyshev, optional Lagrange basis and error curve; {"f":"1/(1+25*x^2)","a":-1,"b":1,"n":10,"nodes":"equispaced","showBasis":false,"showError":true}
@@ -187,6 +207,8 @@ export function coreRules(course: Course): string {
     .replace(`- code: code.language "python", code.source.`, `- code: code.language${code ? ` (usually "${code.toLowerCase().split(/[ ,(]/)[0]}")` : ""}, code.source.`)
     .replace("# Built-in demos (ready-made, from numerical analysis; id: what it shows; params)", "# Built-in demos (ready-made, from numerical analysis; id: what it shows; params)\nThey fit this course only where it uses numerical analysis; otherwise build a widget.")
     .replace(`misconceptions: newly observed ones (status active) or ones now clearly fixed (status resolved), phrased as the wrong belief ("thinks the DFT returns values on the fine grid").`, `misconceptions: newly observed ones (status active) or ones now clearly fixed (status resolved), phrased as the wrong belief ("thinks an array name is a modifiable pointer").`);
+  // course-specific parts of the widget kit, right after the general kit doc
+  if (isControlCourse(course)) r = r.replace("\n\n# Built-in demos", () => `\n\n${CONTROL_KIT_DOC}\n\n# Built-in demos`);
   return r;
 }
 

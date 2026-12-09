@@ -40,7 +40,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'ask',
     description:
-      'Ask the learner one interactive question and wait for the answer. The app renders the interaction (mcq, numeric, free, order, fill), offers "I don\'t know", hints from your ladder, a confidence rating, and an optional spoken or typed explanation of their reasoning. It grades closed formats itself and free answers against your rubric, and records the evidence in the learner model. The result describes the answer, the grade, confidence, hints used, attempts, the reasoning and the misconceptions it revealed. kind: probe (diagnostic, neutral feedback), predict (before a reveal), check (after teaching), practice, review, reflect.',
+      'Ask the learner one interactive question and wait for the answer. The app renders the interaction (mcq, numeric, free, order, fill, proof), offers "I don\'t know", hints from your ladder, a confidence rating, and an optional spoken or typed explanation of their reasoning. It grades closed formats itself and free answers against your rubric, and records the evidence in the learner model. The result describes the answer, the grade, confidence, hints used, attempts, the reasoning and the misconceptions it revealed. kind: probe (diagnostic, neutral feedback), predict (before a reveal), check (after teaching), practice, review, reflect.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -27,8 +27,23 @@ import {
   buildSystemPrompt,
   type StepTask,
 } from "@shared/prompts";
+import {
+  buildProofGradePrompt,
+  describeProofAnswer,
+  markProof,
+  proofNudges,
+  scoreProof,
+  type ProofAnswer,
+  type ProofMarks,
+  type WriteGrade,
+} from "@shared/proof";
 import { milestoneReward, selfCheckReward } from "@shared/rewards";
-import { chatSchema, gradeSchema, stepSchema } from "@shared/schema";
+import {
+  chatSchema,
+  gradeSchema,
+  proofGradeSchema,
+  stepSchema,
+} from "@shared/schema";
 import { makeTarget, practiceQueue, reviewQueue } from "@shared/selection";
 import type {
   Card,
@@ -46,7 +61,7 @@ import type {
   TutorStep,
   Verdict,
 } from "@shared/types";
-import { nowIso, truncate, uid } from "@shared/util";
+import { hashString, nowIso, truncate, uid } from "@shared/util";
 import type { AppController } from "./app";
 import { createStore, type Store } from "./store";
 
@@ -56,6 +71,7 @@ export type AnswerPayload =
   | { kind: "order"; order: string[] }
   | { kind: "fill"; values: Record<string, string> }
   | { kind: "free"; text: string }
+  | ProofAnswer
   | { kind: "continue" }
   | { kind: "dontknow" };
 
@@ -71,6 +87,8 @@ export interface CardDraft {
   grading: boolean;
   done: boolean;
   missing: string[];
+  /** proof cards: which parts of the last attempt were right */
+  proof?: ProofMarks | null;
 }
 
 export interface SessionView {
@@ -1120,11 +1138,42 @@ export class SessionController {
         this.setDraft(step, card, { grading: false, missing: gr.missing });
         break;
       }
+      case "proof": {
+        const p = it.proof;
+        if (!p) return;
+        this.setDraft(step, card, { grading: true });
+        const graded = await this.gradeProofWrites(c, payload, d.attempts + 1);
+        if (!graded.ok) {
+          this.setDraft(step, card, {
+            grading: false,
+            feedback: [
+              `Could not check your written steps right now (${graded.error}). Try again.`,
+            ],
+          });
+          return;
+        }
+        const marks = markProof(p, payload, graded.written);
+        const sc = scoreProof(p, marks);
+        g = {
+          score: sc.score,
+          verdict: sc.verdict,
+          feedback:
+            sc.verdict === "correct"
+              ? ["Every step holds up."]
+              : proofNudges(p, marks),
+        };
+        misconceptions = graded.misconceptions;
+        payload = { ...payload, written: graded.written };
+        answerText = describeProofAnswer(p, payload, marks);
+        this.setDraft(step, card, { grading: false, proof: { ...marks, at: payload }, missing: [] });
+        break;
+      }
     }
     if (!g) return;
     // Spoken or typed reasoning behind a closed-format answer is graded too and changes the rating.
     const reasoning =
       payload.kind !== "free" &&
+      payload.kind !== "proof" &&
       reasoningInput.trim().length >= MIN_REASONING_CHARS
         ? reasoningInput.trim()
         : null;
@@ -1186,6 +1235,67 @@ export class SessionController {
           misconceptions,
         );
     }
+  }
+
+  /** Written steps graded on earlier attempts, by card and text: an unchanged step is not graded again. */
+  private proofGrades = new Map<string, WriteGrade>();
+
+  /** Grades the steps the learner wrote in a proof card (one model call for all of them that changed). */
+  private async gradeProofWrites(
+    c: Card,
+    a: ProofAnswer,
+    attempt: number,
+  ): Promise<
+    | { ok: true; written: Record<string, WriteGrade>; misconceptions: string[] }
+    | { ok: false; error: string }
+  > {
+    const it = c.interaction!;
+    const p = it.proof!;
+    const written: Record<string, WriteGrade> = {};
+    const key = (id: string): string =>
+      `${hashString(p.claim)}:${id}:${(a.writes[id] ?? "").trim()}`;
+    const previous: Record<string, WriteGrade> = {};
+    const toGrade: string[] = [];
+    for (const st of p.steps.filter((x) => x.task === "write")) {
+      const text = (a.writes[st.id] ?? "").trim();
+      if (!text) {
+        written[st.id] = { score: 0, feedback: "" };
+        continue;
+      }
+      const cached = this.proofGrades.get(key(st.id));
+      if (cached) written[st.id] = cached;
+      else {
+        toGrade.push(st.id);
+        const old = a.written?.[st.id];
+        if (old) previous[st.id] = old;
+      }
+    }
+    if (!toGrade.length) return { ok: true, written, misconceptions: [] };
+    const res = await this.generate(
+      "grade",
+      buildProofGradePrompt(it, a, toGrade, attempt, previous),
+      proofGradeSchema,
+      { proofSteps: toGrade.map((id) => ({ id, text: a.writes[id] ?? "" })) },
+    ).result;
+    if (!res.ok) return { ok: false, error: res.error ?? "unknown error" };
+    const r = (res.data ?? {}) as { steps?: unknown; misconceptions?: unknown };
+    const got = new Map<string, WriteGrade>();
+    for (const x of Array.isArray(r.steps) ? r.steps : []) {
+      if (!x || typeof x !== "object") continue;
+      const o = x as { id?: unknown; score?: unknown; feedback?: unknown };
+      const score = typeof o.score === "number" && Number.isFinite(o.score) ? Math.min(1, Math.max(0, o.score)) : 0;
+      got.set(String(o.id ?? ""), { score, feedback: typeof o.feedback === "string" ? o.feedback.trim() : "" });
+    }
+    toGrade.forEach((id, i) => {
+      // models sometimes number the steps instead of using the ids: fall back to the position
+      const g = got.get(id) ?? [...got.values()][i] ?? { score: 0, feedback: "This step could not be graded: try rephrasing it." };
+      written[id] = g;
+      this.proofGrades.set(key(id), g);
+    });
+    const misconceptions = Array.isArray(r.misconceptions)
+      ? r.misconceptions.filter((m): m is string => typeof m === "string" && !!m.trim())
+      : [];
+    return { ok: true, written, misconceptions };
   }
 
   private complete(

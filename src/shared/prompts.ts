@@ -147,8 +147,20 @@ Keep a widget to one idea, 1-4 controls and under ~60 lines. Make the thing to n
 - free: rubric (3-5 key points) and modelAnswer; for explanations, derivations, open predictions. allowVoice true when speaking is natural.
 - order: items listed in the correct order (the app shuffles them).
 - fill: template in Markdown or code with blanks written [[1]], [[2]], ...; blanks[].accepted lists the accepted strings (whitespace and case are ignored; numbers compare numerically), include equivalent spellings.
+- proof: a proof worked step by step (see Proof cards below).
 - continue: only a button. Use for explain, summary and message cards.
 Every graded interaction has 2-4 hints (the ladder), a worked solution, conceptIds (course concept ids it gives evidence about), confidence true (the app asks how sure the learner is: calibration matters), and for practice and review the level and cue.
+
+# Proof cards (interaction type proof)
+For any course with proofs (analysis, linear algebra, theory of computation, control, …): the learner works through a proof instead of reading one. interaction.proof = { claim, given, arrange, steps, reasons }:
+- claim: the statement to prove; given: the hypotheses and setup (or null).
+- steps: the reference proof in order, 3-8 steps, each { id, md (the statement of the step), why (its justification: a definition, theorem, hypothesis or earlier step, short, e.g. "triangle inequality", "$f$ uniformly continuous, with $\varepsilon/3$"), task, blanks, nudge }.
+- task per step: shown (given in full: the scaffold), fill (blanks [[a]], [[b]] in md, written OUTSIDE $...$, with blanks[].accepted listing LaTeX and plain spellings; blank the decisive term, bound or choice, e.g. the $\delta$, the index $N$, the inequality's right side, never filler), why (the learner picks the reason from a bank of every step's why plus your reasons[]), write (the learner states the step and why it holds; the app has the model grade it against md and why, and accepts other correct arguments that fit).
+- reasons: 2-4 plausible wrong justifications for the bank (the reason students wrongly give: the converse, a stronger hypothesis than given, pointwise instead of uniform, the wrong theorem).
+- arrange true shuffles the steps and the learner puts them in order (write steps are shown then); give steps whose order is forced by their dependencies.
+- nudge per step: one question or pointer shown when that part is wrong (which hypothesis, which definition), never the step itself. The app also marks wrong parts and where the order first goes wrong; 2-4 card-level hints as usual.
+- solution: the complete proof written out; conceptIds and level as for every item.
+Fade the scaffold (backward fading of worked examples): the first proof of a theorem has most steps shown and one or two to arrange, justify or fill; next time fade more, from the last step backward, until the learner writes the key steps. By level: L1 arrange a short proof or justify steps; L2 fill the decisive terms; L3 mix justify, fill and one written step; L4 write the key steps (the idea, the estimate) around a shown frame; L5 the whole proof as a free item with a rubric (one point per step and per justification) and modelAnswer. To ask for the next step only, end steps with that write step. Use proof cards for practice, review and checks of proofs, and a predict card ("what would you try first?") before explaining a new proof idea. Say why a proof works (the idea) before drilling its steps.
 
 # Formatting
 Markdown with LaTeX. Inline $...$ only for short symbols or short expressions; put every real equation in its own $$...$$ line or in an equation block; never put $$ inside list items or table cells. JSON strings escape backslashes as usual (\\frac, \\sum). Never escape the dollar signs of math (no \\$).

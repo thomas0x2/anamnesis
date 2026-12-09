@@ -279,6 +279,17 @@ export function practiceStep(m: Meta, phase: 'practice' | 'review') {
 
 export function fakeResponse(req: LlmRequest): unknown {
   const m = (req.meta ?? {}) as Meta
+  if (req.kind === 'grade' && Array.isArray((req.meta as { proofSteps?: unknown } | undefined)?.proofSteps)) {
+    // a proof card's written steps: longer steps pass, like free answers
+    const steps = (req.meta as { proofSteps: { id: string; text: string }[] }).proofSteps
+    return {
+      steps: steps.map((x) => {
+        const score = x.text.length > 40 ? 0.9 : x.text.length > 10 ? 0.5 : 0.1
+        return { id: x.id, score, feedback: score >= 0.8 ? 'Right, and you said why.' : 'Which hypothesis lets you take this step?' }
+      }),
+      misconceptions: []
+    }
+  }
   if (req.kind === 'grade') {
     const a = (m.answer ?? '').toLowerCase()
     const score = a.length > 60 ? 0.9 : a.length > 15 ? 0.6 : 0.2

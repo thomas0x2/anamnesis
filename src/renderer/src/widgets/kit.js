@@ -2139,6 +2139,270 @@
     draw()
   }
 
+  // ---------------------------------------------------------------- neuron models (K.neuro)
+  // Units throughout: mV, ms, mM, °C. Hodgkin-Huxley in the modern convention (rest near -65 mV,
+  // currents in µA/cm²); the leaky integrate-and-fire takes R in MΩ and I in nA, so R·I is in mV.
+  var neuro = (function () {
+    function num(v, d) {
+      return finite(v) ? v : d
+    }
+    /** The injected current as a function of t: a number, a function, or nothing (0). */
+    function inputFn(I) {
+      if (typeof I === 'function') return I
+      var c = num(I, 0)
+      return function () {
+        return c
+      }
+    }
+    /** x / (1 - exp(-x / k)) without the 0/0 at x = 0. */
+    function vtrap(x, k) {
+      var u = x / k
+      return Math.abs(u) < 1e-6 ? k * (1 + u / 2) : x / (1 - Math.exp(-u))
+    }
+    /** Times of upward crossings of `th` in a sampled trace (linear interpolation). */
+    function spikes(t, v, th) {
+      th = num(th, 0)
+      var out = []
+      for (var i = 1; i < v.length; i++)
+        if (v[i - 1] < th && v[i] >= th) out.push(t[i - 1] + ((th - v[i - 1]) / (v[i] - v[i - 1] || 1)) * (t[i] - t[i - 1]))
+      return out
+    }
+    /** Adds what every simulation result shares: trace(key) as [[t, value]], spikes, rate (Hz), isi. */
+    function finish(res, t0, t1) {
+      res.trace = function (key, scale) {
+        var ys = res[key || 'v']
+        var s = num(scale, 1)
+        if (!ys) throw new Error('trace("' + key + '"): this result has ' + Object.keys(res).filter(function (k) { return Array.isArray(res[k]) }).join(', '))
+        return res.t.map(function (t, i) {
+          return [t, ys[i] * s]
+        })
+      }
+      res.isi = res.spikes.slice(1).map(function (s, i) {
+        return s - res.spikes[i]
+      })
+      res.rate = t1 > t0 ? (res.spikes.length * 1000) / (t1 - t0) : 0
+      return res
+    }
+    function samples(t0, t1, dt, maxN) {
+      var n = Math.max(1, Math.ceil((t1 - t0) / dt))
+      if (n > maxN) n = maxN // keep a slider drag fast
+      return { n: n, h: (t1 - t0) / n }
+    }
+
+    /** Leaky integrate-and-fire: τ dv/dt = -(v - vRest) + R·I(t); at vTh a spike, then vReset for tRef. */
+    function lif(o) {
+      o = o || {}
+      var tau = num(o.tau, 10), R = num(o.R, 10), vRest = num(o.vRest, -65), vTh = o.vTh === null || o.vTh === Infinity ? Infinity : num(o.vTh, -50)
+      var vReset = num(o.vReset, vRest), tRef = num(o.tRef, 2), peak = o.vPeak === null ? null : num(o.vPeak, 20)
+      var t0 = num(o.t0, 0), t1 = num(o.t1, 100), I = inputFn(o.I)
+      var s = samples(t0, t1, num(o.dt, 0.05), 40000)
+      var v = num(o.v0, vRest), ref = 0
+      var ts = [t0], vs = [v], Is = [I(t0)], sp = []
+      for (var i = 1; i <= s.n; i++) {
+        var t = t0 + i * s.h
+        var cur = I(t - s.h / 2)
+        if (ref > 0) {
+          ref -= s.h
+          v = vReset
+        } else {
+          var vInf = vRest + R * cur
+          v = vInf + (v - vInf) * Math.exp(-s.h / tau) // exact for a current held over the step
+        }
+        var spiked = v >= vTh
+        if (spiked) {
+          sp.push(t)
+          ref = tRef
+        }
+        ts.push(t)
+        vs.push(spiked && peak !== null ? Math.max(peak, vTh) : v)
+        Is.push(cur)
+        if (spiked) v = vReset
+      }
+      return finish({ t: ts, v: vs, I: Is, spikes: sp }, t0, t1)
+    }
+    /** Firing rate (Hz) of the noise-free LIF for a constant current I (0 below rheobase). */
+    function lifRate(I, o) {
+      o = o || {}
+      var tau = num(o.tau, 10), R = num(o.R, 10), vRest = num(o.vRest, -65), vTh = num(o.vTh, -50), vReset = num(o.vReset, vRest), tRef = num(o.tRef, 2)
+      var vInf = vRest + R * I
+      if (vInf <= vTh) return 0
+      return 1000 / (tRef + tau * Math.log((vInf - vReset) / (vInf - vTh)))
+    }
+
+    /** Hodgkin-Huxley rate constants (1/ms) at V (mV), with steady states and time constants. */
+    function rates(V, o) {
+      var phi = Math.pow(3, (num(o && o.temp, 6.3) - 6.3) / 10)
+      var am = 0.1 * vtrap(V + 40, 10), bm = 4 * Math.exp(-(V + 65) / 18)
+      var ah = 0.07 * Math.exp(-(V + 65) / 20), bh = 1 / (1 + Math.exp(-(V + 35) / 10))
+      var an = 0.01 * vtrap(V + 55, 10), bn = 0.125 * Math.exp(-(V + 65) / 80)
+      am *= phi; bm *= phi; ah *= phi; bh *= phi; an *= phi; bn *= phi
+      return {
+        am: am, bm: bm, ah: ah, bh: bh, an: an, bn: bn,
+        mInf: am / (am + bm), hInf: ah / (ah + bh), nInf: an / (an + bn),
+        tauM: 1 / (am + bm), tauH: 1 / (ah + bh), tauN: 1 / (an + bn)
+      }
+    }
+    var HH = { C: 1, gNa: 120, gK: 36, gL: 0.3, ENa: 50, EK: -77, EL: -54.387 }
+    /** Hodgkin-Huxley squid axon, RK4. Returns t, v, m, h, n, INa, IK, IL, I, spikes (0 mV crossings). */
+    function hh(o) {
+      o = o || {}
+      var P = {}
+      Object.keys(HH).forEach(function (k) {
+        P[k] = num(o[k], HH[k])
+      })
+      var block = o.block || {}
+      var gNa = block.Na ? 0 : P.gNa, gK = block.K ? 0 : P.gK
+      var t0 = num(o.t0, 0), t1 = num(o.t1, 50), I = inputFn(o.I), temp = { temp: num(o.temp, 6.3) }
+      var s = samples(t0, t1, num(o.dt, 0.01), 60000)
+      var V0 = num(o.v0, -65), r0 = rates(V0, temp)
+      var y = [V0, num(o.m0, r0.mInf), num(o.h0, r0.hInf), num(o.n0, r0.nInf)]
+      function f(t, y) {
+        var r = rates(y[0], temp)
+        var iNa = gNa * y[1] * y[1] * y[1] * y[2] * (y[0] - P.ENa)
+        var iK = gK * y[3] * y[3] * y[3] * y[3] * (y[0] - P.EK)
+        var iL = P.gL * (y[0] - P.EL)
+        return [(I(t) - iNa - iK - iL) / P.C, r.am * (1 - y[1]) - r.bm * y[1], r.ah * (1 - y[2]) - r.bh * y[2], r.an * (1 - y[3]) - r.bn * y[3]]
+      }
+      var keep = Math.max(1, Math.round(s.n / 4000)) // at most ~4000 samples to draw
+      var out = { t: [], v: [], m: [], h: [], n: [], INa: [], IK: [], IL: [], I: [] }
+      function push(t, y) {
+        out.t.push(t)
+        out.v.push(y[0])
+        out.m.push(y[1])
+        out.h.push(y[2])
+        out.n.push(y[3])
+        out.INa.push(gNa * Math.pow(y[1], 3) * y[2] * (y[0] - P.ENa))
+        out.IK.push(gK * Math.pow(y[3], 4) * (y[0] - P.EK))
+        out.IL.push(P.gL * (y[0] - P.EL))
+        out.I.push(I(t))
+      }
+      push(t0, y)
+      var sp = [], h = s.h
+      for (var i = 0; i < s.n; i++) {
+        var t = t0 + i * h
+        var k1 = f(t, y)
+        var k2 = f(t + h / 2, y.map(function (yi, j) { return yi + (h / 2) * k1[j] }))
+        var k3 = f(t + h / 2, y.map(function (yi, j) { return yi + (h / 2) * k2[j] }))
+        var k4 = f(t + h, y.map(function (yi, j) { return yi + h * k3[j] }))
+        var prev = y[0]
+        y = y.map(function (yi, j) {
+          return yi + (h / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j])
+        })
+        if (!finite(y[0])) throw new Error('K.neuro.hh blew up at t = ' + fmt(t + h) + ' ms: lower the current or dt')
+        if (prev < 0 && y[0] >= 0) sp.push(t + (-prev / (y[0] - prev)) * h)
+        if ((i + 1) % keep === 0 || i === s.n - 1) push(t + h, y)
+      }
+      out.spikes = sp
+      out.params = P
+      return finish(out, t0, t1)
+    }
+
+    /** FitzHugh-Nagumo: dv/dt = v - v³/3 - w + I, dw/dt = ε(v + a - b·w). Phase-plane helpers included. */
+    function fhn(o) {
+      o = o || {}
+      var a = num(o.a, 0.7), b = num(o.b, 0.8), eps = num(o.eps, 0.08), I = inputFn(o.I)
+      var t0 = num(o.t0, 0), t1 = num(o.t1, 200)
+      var field = function (v, w, t) {
+        return [v - (v * v * v) / 3 - w + I(t === undefined ? t0 : t), eps * (v + a - b * w)]
+      }
+      var sol = ode(function (t, y) {
+        return field(y[0], y[1], t)
+      }, [num(o.v0, -1.2), num(o.w0, -0.6)], t0, t1, Math.min(20000, Math.max(200, Math.round(num(o.n, (t1 - t0) * 10)))))
+      var res = {
+        t: sol.t,
+        v: sol.y.map(function (y) { return y[0] }),
+        w: sol.y.map(function (y) { return y[1] }),
+        field: function (v, w) { return field(v, w) }, // for g.field (at the current I(t0))
+        vNull: function (v) { return v - (v * v * v) / 3 + I(t0) }, // w on the v-nullcline
+        wNull: function (v) { return (v + a) / b }, // w on the w-nullcline
+        orbit: function () { return sol.y.map(function (y) { return [y[0], y[1]] }) }
+      }
+      res.spikes = spikes(res.t, res.v, num(o.threshold, 1))
+      return finish(res, t0, t1)
+    }
+
+    /** Firing rate (Hz) against current: [[I, rate], ...] for "lif" or "hh", counted after a transient. */
+    function fI(model, currents, o) {
+      o = o || {}
+      var t1 = num(o.t1, model === 'hh' ? 300 : 500), skip = num(o.skip, t1 * 0.2)
+      return list(currents).map(function (c) {
+        var sim = model === 'hh' ? hh(Object.assign({}, o, { I: c, t1: t1, dt: num(o.dt, 0.025) })) : lif(Object.assign({}, o, { I: c, t1: t1 }))
+        var k = sim.spikes.filter(function (s) { return s >= skip }).length
+        return [c, (k * 1000) / (t1 - skip)]
+      })
+    }
+
+    var RF = 8.314462618 / 96485.33212 // R/F in V/K
+    /** Nernst potential (mV) of an ion with valence z: (RT/zF) ln(out/in). T in °C (default 37). */
+    function nernst(cOut, cIn, z, T) {
+      z = num(z, 1)
+      return ((1000 * RF * (num(T, 37) + 273.15)) / z) * Math.log(cOut / cIn)
+    }
+    var IONS = {
+      K: { out: 5, in: 140, z: 1, p: 1 },
+      Na: { out: 145, in: 12, z: 1, p: 0.04 },
+      Cl: { out: 110, in: 10, z: -1, p: 0.45 },
+      Ca: { out: 2, in: 0.0001, z: 2, p: 0 }
+    }
+    /** Goldman-Hodgkin-Katz resting potential (mV) for monovalent ions: { K: { p, out, in }, Na: {...}, Cl: {...} }. */
+    function ghk(ions, T) {
+      ions = ions || IONS
+      var top = 0, bot = 0
+      Object.keys(ions).forEach(function (k) {
+        var d = Object.assign({}, IONS[k] || {}, ions[k])
+        var p = num(d.p, 0), z = num(d.z, k === 'Cl' ? -1 : 1)
+        if (!p) return
+        if (Math.abs(z) !== 1) throw new Error('K.neuro.ghk: only monovalent ions (z = ±1); ' + k + ' has z = ' + z)
+        if (z > 0) {
+          top += p * d.out
+          bot += p * d.in
+        } else {
+          top += p * d.in
+          bot += p * d.out
+        }
+      })
+      return 1000 * RF * (num(T, 37) + 273.15) * Math.log(top / bot)
+    }
+
+    /** Input currents: a step, a pulse train, white-ish noise (seeded, held over dt), sums. */
+    function step(amp, on, off) {
+      on = num(on, 0)
+      off = num(off, Infinity)
+      return function (t) {
+        return t >= on && t < off ? amp : 0
+      }
+    }
+    function pulses(o) {
+      o = o || {}
+      var amp = num(o.amp, 10), start = num(o.start, 5), width = num(o.width, 1), every = num(o.every, 10), n = num(o.n, Infinity)
+      return function (t) {
+        var k = Math.floor((t - start) / every)
+        return t >= start && k < n && t - start - k * every < width ? amp : 0
+      }
+    }
+    function noise(o) {
+      o = o || {}
+      var mean = num(o.mean, 0), sigma = num(o.sigma, 1), dt = num(o.dt, 0.5), seed = num(o.seed, 1)
+      var cache = {}
+      return function (t) {
+        var k = Math.floor(t / dt)
+        if (!(k in cache)) {
+          var r = rand(seed * 1000003 + k)
+          cache[k] = mean + sigma * r.normal()
+        }
+        return cache[k]
+      }
+    }
+    function sum() {
+      var fs = Array.prototype.slice.call(arguments).map(inputFn)
+      return function (t) {
+        return fs.reduce(function (s, f) { return s + f(t) }, 0)
+      }
+    }
+
+    return { lif: lif, lifRate: lifRate, hh: hh, rates: rates, fhn: fhn, fI: fI, nernst: nernst, ghk: ghk, ions: IONS, spikes: spikes, step: step, pulses: pulses, noise: noise, sum: sum }
+  })()
+
   window.K = {
     demo: demo,
     slider: slider,
@@ -2154,6 +2418,7 @@
     clamp: clamp,
     ode: ode,
     rand: rand,
+    neuro: neuro,
     color: color,
     colors: PALETTE.slice(),
     _report: report

@@ -18,7 +18,8 @@ import { conceptModelLine, conceptPlaces, describeResponse, pageHeader } from '@
 import { dueConcepts } from '@shared/selection'
 import type { Card, CardResponse, PlanNodeState, PlanState, PracticeTarget, Session, SessionType } from '@shared/types'
 import { nowIso, truncate, uid } from '@shared/util'
-import { WIDGET_ERROR_EVENT, type WidgetErrorDetail } from '../widgets/events'
+import { CODE_RUN_EVENT, WIDGET_ERROR_EVENT, type CodeRunDetail, type WidgetErrorDetail } from '../widgets/events'
+import { codeEnvLine, describeRun, runLanguage, runsNote, type CodeEnv } from '@shared/codeRun'
 import type { AppController } from './app'
 import { SessionController } from './session'
 import { createStore, type Store } from './store'
@@ -258,15 +259,18 @@ export class ChatController {
     const c = this.chat
     const cheatsheet = cheatsheetPrompt(this.app.cheatsheet.get())
     const breaks = breaksPrompt(this.app.study.settings)
+    const runCode = !!this.app.backend.codeRun && this.app.settings?.get().learning.runCode !== false
+    const env = runCode ? await codeEnvOnce(this.app.backend) : null
+    const canRun = !!env?.toolchains.some((t) => t.available)
     const system = buildAgentSystemPrompt(
       this.app.course,
       this.app.graph,
       this.app.state.get().learner,
-      { mode: c.mode, goalConceptId: c.goalConceptId, scope: c.scope, queue: this.cards.s.queue, examPrep: prepSummary(this.app.exam.get(), this.app.materials.get(), new Date()), cheatsheet, breaks },
+      { mode: c.mode, goalConceptId: c.goalConceptId, scope: c.scope, queue: this.cards.s.queue, examPrep: prepSummary(this.app.exam.get(), this.app.materials.get(), new Date()), cheatsheet, breaks, code: canRun ? codeEnvLine(env) : null },
       new Date()
     )
     const r = await this.app.backend.agentStart(
-      { chatId: c.id, system, tools: agentTools({ cheatsheet: !!cheatsheet, breaks: !!breaks }), resume: c.cliStarted ? c.cliSessionId : null, sessionId: c.cliSessionId },
+      { chatId: c.id, system, tools: agentTools({ cheatsheet: !!cheatsheet, breaks: !!breaks, runCode: canRun }), resume: c.cliStarted ? c.cliSessionId : null, sessionId: c.cliSessionId },
       (e) => this.onEvent(e)
     )
     if (!r.ok) {
@@ -522,8 +526,20 @@ export class ChatController {
         }
         const watch = card.blocks.some((b) => b.type === 'widget') && typeof window !== 'undefined'
         if (watch) window.addEventListener(WIDGET_ERROR_EVENT, onWidgetError)
+        const runs: CodeRunDetail[] = []
+        let runCount = 0
+        const onRun = (e: Event): void => {
+          const d = (e as CustomEvent<CodeRunDetail>).detail
+          if (!d) return
+          runCount++
+          runs.push(d)
+          if (runs.length > 2) runs.shift()
+        }
+        const watchRuns = card.blocks.some((b) => b.type === 'run') && typeof window !== 'undefined'
+        if (watchRuns) window.addEventListener(CODE_RUN_EVENT, onRun)
         const resp = await new Promise<CardResponse>((resolve) => this.waiters.set(step, resolve)).finally(() => {
           if (watch) window.removeEventListener(WIDGET_ERROR_EVENT, onWidgetError)
+          if (watchRuns) window.removeEventListener(CODE_RUN_EVENT, onRun)
         })
         const notes = [describeForAgent(card, resp)]
         // two misses in a row: more questions will not fix it, the concept needs teaching again
@@ -532,6 +548,7 @@ export class ChatController {
           notes.push(
             `${this.app.graph.title(tested)} has now been missed twice in a row: it needs another teaching round. Before the next item, reteach it here as a short branch: predict, explain (another representation than before), check. Then continue. Until a check or item on it passes, the learner's plan also schedules it as Relearn.`
           )
+        if (watchRuns) notes.push(runsNote(runCount, runs))
         if (widgetErrors.length) notes.push(`The widget on this card failed in the learner's view (${widgetErrors.join('; ')}). Fix the code if you show it again.`)
         const study = this.app.study.agentNote()
         if (study) notes.push(study)
@@ -598,6 +615,26 @@ export class ChatController {
         this.updateItem(item.id, (it) => ({ ...(it as ToolItem), args: { ...args, kind, minutes, idea } }))
         this.app.study.noteSuggested()
         return { text: `The break card is shown (${minutes} minutes). End your turn now without a new card; the app tells you when the learner is back or skipped it.` }
+      }
+      case 'run_code': {
+        if (!this.app.backend.codeRun) return { text: 'Running code is not available here.', isError: true }
+        if (this.app.settings.get().learning.runCode === false) return { text: 'The learner turned running code off. Do not use run blocks or run_code.', isError: true }
+        const language = runLanguage(args.language)
+        if (!language) return { text: 'language must be python, c, cpp or asm.', isError: true }
+        const r = await this.app.backend.codeRun(
+          {
+            runId: uid('tool_'),
+            language,
+            source: String(args.source ?? ''),
+            stdin: typeof args.stdin === 'string' ? args.stdin : null,
+            harness: typeof args.harness === 'string' ? args.harness : null,
+            flags: Array.isArray(args.flags) ? args.flags.map(String) : null,
+            emitAsm: args.emitAsm === true,
+            timeoutSec: Number(args.timeoutSec) || null
+          },
+          () => {}
+        )
+        return { text: describeRun(r, 6000), isError: r.stage === 'unavailable' }
       }
       case 'finish': {
         const takeaways = (Array.isArray(args.takeaways) ? args.takeaways : []).map(String).filter(Boolean)
@@ -750,4 +787,18 @@ export class ChatController {
     const p = parsePartialJson(item.json)
     return p.value && typeof p.value === 'object' ? (p.value as Record<string, unknown>) : null
   }
+}
+
+
+let codeEnvCache: Promise<CodeEnv | null> | null = null
+/** The languages this computer runs, found once per app start (a few seconds the first time); null when unknown. */
+function codeEnvOnce(backend: AppController['backend']): Promise<CodeEnv | null> {
+  if (!backend.codeEnv) return Promise.resolve(null)
+  codeEnvCache ??= backend.codeEnv().catch(() => null)
+  const found = codeEnvCache
+  // never hold the tutor back for long: start without code runs if the search is slow
+  return Promise.race([found, new Promise<null>((r) => setTimeout(() => r(null), 12000))]).then((e) => {
+    if (!e) codeEnvCache = null
+    return e
+  })
 }

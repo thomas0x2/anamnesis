@@ -9,6 +9,8 @@ const liveListeners = new Map<string, Listener>()
 ipcRenderer.on('stt:live:event', (_e, ev: { id: string }) => liveListeners.get(ev.id)?.(ev))
 const agentListeners = new Map<string, Listener>()
 ipcRenderer.on('agent:event', (_e, ev: { chatId: string }) => agentListeners.get(ev.chatId)?.(ev))
+const codeListeners = new Map<string, Listener>()
+ipcRenderer.on('code:event', (_e, ev: { runId: string }) => codeListeners.get(ev.runId)?.(ev))
 
 const api = {
   kind: 'electron',
@@ -51,6 +53,16 @@ const api = {
     liveListeners.delete(id)
     return ipcRenderer.invoke('stt:live:cancel', id)
   },
+  codeEnv: (refresh?: boolean) => ipcRenderer.invoke('code:env', refresh === true),
+  async codeRun(req: { runId: string }, onEvent: Listener) {
+    codeListeners.set(req.runId, onEvent)
+    try {
+      return await ipcRenderer.invoke('code:run', req)
+    } finally {
+      codeListeners.delete(req.runId)
+    }
+  },
+  codeStop: (runId: string) => ipcRenderer.invoke('code:stop', runId),
   testLlm: () => ipcRenderer.invoke('llm:test'),
   readJson: (name: string) => ipcRenderer.invoke('store:read', name),
   writeJson: (name: string, data: unknown) => ipcRenderer.invoke('store:write', name, data),

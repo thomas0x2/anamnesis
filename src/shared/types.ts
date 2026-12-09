@@ -4,6 +4,7 @@ import type { PageCapture, PlatformStatus } from './platform'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from './agentTypes'
 import type { CloudSttRequest } from './stt'
 import type { LiveSttEvent, LiveSttStart } from './liveStt'
+import type { CodeEnv, CodeRunEvent, CodeRunRequest, CodeRunResult, RunLanguage } from './codeRun'
 // Domain types shared by the Electron main process, the renderer and the tests.
 
 // ---------------------------------------------------------------- course map
@@ -313,6 +314,7 @@ export const BLOCK_TYPES = [
   'sketch',
   'script',
   'code',
+  'run',
   'table'
 ] as const
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -364,6 +366,22 @@ export interface WidgetSpec {
   height?: number | null
 }
 
+export interface RunSpec {
+  language: RunLanguage
+  source: string
+  title?: string | null
+  /** what to try or predict */
+  caption?: string | null
+  stdin?: string | null
+  /** asm: a C file with main that calls the assembly */
+  harness?: string | null
+  flags?: string[] | null
+  /** c/cpp: show the x86-64 assembly instead of running */
+  emitAsm?: boolean | null
+  /** run once when the card opens */
+  autoRun?: boolean | null
+}
+
 export interface Block {
   type: BlockType
   md?: string | null
@@ -380,6 +398,8 @@ export interface Block {
   page?: number | null
   label?: string | null
   code?: { language?: string | null; source: string } | null
+  /** editable code the learner runs on their own computer (see codeRun.ts) */
+  run?: RunSpec | null
   table?: { headers: string[]; rows: string[][] } | null
 }
 
@@ -773,6 +793,8 @@ export interface Settings {
     tutorMode: 'agent' | 'guided'
     /** leave out concepts no problem set or mock exam needs: not suggested, not in the plan or progress (ordering.ts) */
     skipOptional: boolean
+    /** the tutor may run code on this computer (run blocks, run_code), sandboxed */
+    runCode: boolean
   }
   /** study time and breaks: the tutor suggests a break after workMin minutes of study (see studyTime.ts) */
   breaks: BreakSettings
@@ -819,7 +841,7 @@ export const DEFAULT_SETTINGS: Settings = {
     ttsRate: 1.05,
     autoSpeak: false
   },
-  learning: { desiredRetention: 0.9, practiceItems: 8, tutorMode: 'agent', skipOptional: true },
+  learning: { desiredRetention: 0.9, practiceItems: 8, tutorMode: 'agent', skipOptional: true, runCode: true },
   breaks: DEFAULT_BREAKS,
   onboarded: false
 }
@@ -940,6 +962,11 @@ export interface Backend {
   liveSttCancel?(id: string): Promise<void>
   /** Desktop only: seconds since the last keyboard or mouse input anywhere on the computer, not just in the app. */
   systemIdleSec?(): Promise<number>
+  /** Desktop and dev server: the languages this computer can run, and how runs are isolated. */
+  codeEnv?(refresh?: boolean): Promise<CodeEnv>
+  /** Run a program (sandboxed); output streams to onEvent while it runs. */
+  codeRun?(req: CodeRunRequest, onEvent: (e: CodeRunEvent) => void): Promise<CodeRunResult>
+  codeStop?(runId: string): Promise<void>
   /** Electron only: run `fn` (save everything) before the window closes. */
   onBeforeQuit?(fn: () => Promise<void>): void
 }

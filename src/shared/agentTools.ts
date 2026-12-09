@@ -4,6 +4,7 @@
 import type { AgentToolDef } from './agentTypes'
 import { CHEAT_KINDS } from './cheatsheet'
 import { BREAK_IDEAS, BREAK_TOOL_NAME } from './studyTime'
+import { CODE_RUN_DOC, RUN_LANGUAGES } from './codeRun'
 import type { CourseGraph } from './graph'
 import { conceptModelLine, conceptPlaces, coreRules } from './prompts'
 import { blockSchema, interactionSchema, modelUpdateSchema, planSchema } from './schema'
@@ -165,9 +166,29 @@ export const BREAK_TOOL: AgentToolDef = {
   }
 }
 
-/** The tools of a session: the cheat sheet tool only when the exam allows a sheet, the break tool when breaks are on. */
-export function agentTools(opts: { cheatsheet: boolean; breaks?: boolean }): AgentToolDef[] {
-  const extra = [...(opts.cheatsheet ? [CHEATSHEET_TOOL] : []), ...(opts.breaks ? [BREAK_TOOL] : [])]
+/** Offered when the learner's computer can run code (and the setting allows it). */
+export const RUN_CODE_TOOL: AgentToolDef = {
+  name: 'run_code',
+  description:
+    "Run a short program on the learner's computer, sandboxed, and get its exit code and output (the learner does not see this; to show running code, put a run block on a card). Use it to check a snippet before you show it, to check what a program really prints, or to run the learner's code from platform_page. Takes up to the time limit (default 10 s).",
+  inputSchema: {
+    type: 'object',
+    properties: {
+      language: { type: 'string', enum: [...RUN_LANGUAGES] },
+      source: str,
+      stdin: nstr,
+      harness: { ...nstr, description: 'asm only: C source with main that calls the assembly' },
+      flags: { type: ['array', 'null'], items: str, description: 'compiler flags, e.g. ["-O2"], ["-fsanitize=address,undefined"]' },
+      emitAsm: { type: ['boolean', 'null'], description: 'c/cpp: return the x86-64 assembly instead of running' },
+      timeoutSec: { type: ['integer', 'null'], description: 'wall-clock limit, 1-30 s' }
+    },
+    required: ['language', 'source']
+  }
+}
+
+/** The tools of a session: the cheat sheet tool only when the exam allows a sheet, the break tool when breaks are on, run_code when code can run. */
+export function agentTools(opts: { cheatsheet: boolean; breaks?: boolean; runCode?: boolean }): AgentToolDef[] {
+  const extra = [...(opts.cheatsheet ? [CHEATSHEET_TOOL] : []), ...(opts.breaks ? [BREAK_TOOL] : []), ...(opts.runCode ? [RUN_CODE_TOOL] : [])]
   return extra.length ? [...AGENT_TOOLS, ...extra] : AGENT_TOOLS
 }
 
@@ -195,6 +216,8 @@ export interface AgentContext {
   cheatsheet?: string | null
   /** the breaks section (the learner's rhythm), when break suggestions are on */
   breaks?: string | null
+  /** what this computer can run (codeEnvLine); null when code cannot run */
+  code?: string | null
 }
 
 const FLOW = String.raw`# How a session runs
@@ -203,6 +226,7 @@ The learner works through a stream of cards, one at a time; you create every car
 - ask: one question the learner answers in the card (kind probe, predict, check, practice, review, reflect). Waits for the answer and returns the graded result.
 - show_plan: the dependency tree of reasoning steps toward the goal; the learner reviews it (marks steps as known or to be taught) and you get the result. update_plan: progress in the side panel.
 - suggest_break (when offered): a break card when one is due or the learner asks for one.
+- run_code (when offered): run a program on the learner's computer for yourself; run blocks on cards let the learner run and edit code.
 - read_script, course, learner: look things up. platform_page: the coding task (and the learner's code) open in the app's platform window. update_learner: record what you concluded. finish: the closing summary.
 Show one card at a time (explain, ask, show_plan) and react to its result before the next step. Every round trip to you makes the learner wait, so do not spend one on bookkeeping: tools that return at once without telling you anything new (update_plan, update_learner, suggest_cheatsheet) go in the same response as the next card, called before it. For example, after a passed check, call update_plan done, update_plan current for the next node and the next ask together. Lookups you need at the same time (read_script, course, learner) can also go together in one response. Do not write a question in plain text when it should be an ask card; plain text is for short talk. When they write while you prepare a card, that card comes back unshown with their message. In open chat, a message with no card open is ordinary conversation: answer it as a tutor would.
 
@@ -237,6 +261,7 @@ export function buildAgentSystemPrompt(course: Course, graph: CourseGraph, learn
   if (ctx.examPrep) out.push(`Exam preparation: ${ctx.examPrep} Shape practice toward the exam when it is close.`)
   if (ctx.cheatsheet) out.push('', ctx.cheatsheet)
   if (ctx.breaks) out.push('', ctx.breaks)
+  out.push('', ctx.code ? `${CODE_RUN_DOC}\n${ctx.code}` : 'Running code is not available in this session: show code as plain code blocks, never as run blocks.')
   out.push('', '# This session')
   if (ctx.mode === 'learn' && ctx.goalConceptId) {
     const g = graph.get(ctx.goalConceptId)

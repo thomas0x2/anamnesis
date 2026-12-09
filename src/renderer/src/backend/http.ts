@@ -3,6 +3,7 @@ import type { AgentEvent } from '@shared/agentTypes'
 import type { PageCapture, PlatformStatus } from '@shared/platform'
 import type { CeResult } from '@shared/codeExpert'
 import type { GlResult } from '@shared/gitlab'
+import type { CodeEnv, CodeRunEvent, CodeRunResult } from '@shared/codeRun'
 import type { AppInfo, Backend, FolderFile, DeepPartial, LlmEvent, LlmRequest, LlmResult, LlmTestResult, Settings } from '@shared/types'
 
 export function createHttpBackend(base: string): Backend {
@@ -87,6 +88,34 @@ export function createHttpBackend(base: string): Backend {
       await fetch(base + '/api/cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })
     },
     testLlm: () => j<LlmTestResult>('/api/test'),
+    codeEnv: (refresh) => j<CodeEnv>(`/api/code/env${refresh ? '?refresh=1' : ''}`),
+    async codeRun(req, onEvent) {
+      const fail = (error: string): CodeRunResult => ({ runId: req.runId, ok: false, stage: 'unavailable', error, exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' })
+      const r = await post('/api/code/run', req)
+      if (!r.ok || !r.body) return fail(`dev server: ${r.status}`)
+      const reader = r.body.getReader()
+      const dec = new TextDecoder()
+      let buf = ''
+      let result: CodeRunResult | null = null
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let nl: number
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim()
+          buf = buf.slice(nl + 1)
+          if (!line) continue
+          const msg = JSON.parse(line) as { event?: CodeRunEvent; result?: CodeRunResult }
+          if (msg.event) onEvent(msg.event)
+          if (msg.result) result = msg.result
+        }
+      }
+      return result ?? fail('dev server closed the stream')
+    },
+    codeStop: async (runId) => {
+      await post('/api/code/stop', { runId })
+    },
     readJson: async <T>(name: string) => (await j<{ data: T | null }>(`/api/store?name=${encodeURIComponent(name)}`)).data,
     writeJson: async (name, data) => {
       await j(`/api/store?name=${encodeURIComponent(name)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })

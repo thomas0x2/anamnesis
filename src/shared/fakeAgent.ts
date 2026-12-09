@@ -171,11 +171,13 @@ export class FakeAgentHost {
     try {
       if (!run.started) {
         run.started = true
-        await this.script(chatId, run)
+        if (run.mode === 'open' && /\b(run|code|program)\b/i.test(text)) await this.runCard(chatId, run)
+        else await this.script(chatId, run)
       } else if (run.breaks && /\bbreak\b/i.test(text) && !text.startsWith('[')) {
         // the learner asks for a break: the break card, then the turn ends
         await this.tool(chatId, run, 'suggest_break', { minutes: 10, kind: 'short', reason: 'You asked for one, and a pause now helps the last idea settle.', idea: 'rest' })
-      } else if (/^\[The learner is back/.test(text)) await this.say(chatId, run, 'Welcome back. Quick recall before we go on: what did the weights depend on? *(demo tutor)*')
+      } else if (/\b(run|code|program)\b/i.test(text) && !text.startsWith('[')) await this.runCard(chatId, run)
+      else if (/^\[The learner is back/.test(text)) await this.say(chatId, run, 'Welcome back. Quick recall before we go on: what did the weights depend on? *(demo tutor)*')
       else if (text.startsWith('[')) await this.say(chatId, run, 'Alright, let us carry on. *(demo tutor)*')
       else await this.say(chatId, run, `Good question. Think about what stays the same for every $j$. *(demo tutor; you asked: ${text.slice(0, 80)})*`)
       run.emit({ chatId, type: 'turn_end', ok: true, costUsd: 0 })
@@ -186,6 +188,27 @@ export class FakeAgentHost {
     run.emit({ chatId, type: 'status', status: 'idle' })
     const next = run.queue.shift()
     if (next !== undefined && !run.stopped) void this.turn(chatId, run, next)
+  }
+
+  /** A card with a run block: code the learner edits and runs on their computer. */
+  private async runCard(chatId: string, run: Run): Promise<void> {
+    // a run block the learner can edit and run (the app runs it on this computer)
+    await this.tool(chatId, run, 'explain', {
+      title: 'Rounding error, live',
+      blocks: [
+        { type: 'text', md: 'Predict first: does adding $0.1$ ten times give exactly $1$? Then run it, and change the step to $0.5$.' },
+        {
+          type: 'run',
+          run: {
+            language: 'python',
+            title: 'Sum of tenths',
+            caption: 'Run it, then try a step of 0.5 or 0.25.',
+            source: 'step = 0.1\ns = 0.0\nfor i in range(10):\n    s += step\n    print(f"{i+1:2d}  {s:.17f}")\nprint("equal to 1?", s == 1.0)\n'
+          }
+        }
+      ],
+      speech: null
+    })
   }
 
   private async script(chatId: string, run: Run): Promise<void> {

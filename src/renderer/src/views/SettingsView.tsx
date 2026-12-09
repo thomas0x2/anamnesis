@@ -10,6 +10,7 @@ import { pct } from '../lib/format'
 import { speak, transcriber, voices } from '../voice/voice'
 import { GEMINI_STT, LOCAL_STT_FALLBACK } from '@shared/stt'
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_STT, OPENAI_LIVE_MODEL, OPENAI_LIVE_STT, liveProvider } from '@shared/liveStt'
+import { RUN_LANGUAGE_LABEL, type CodeEnv } from '@shared/codeRun'
 import { BREAK_PRESETS, IDLE_GRACE_MIN, normalizeBreakSettings } from '@shared/studyTime'
 
 export const STT_MODELS: { id: string; label: string }[] = [
@@ -22,6 +23,49 @@ export const STT_MODELS: { id: string; label: string }[] = [
   { id: OPENAI_LIVE_STT, label: 'OpenAI live: text appears as you speak' }
 ]
 
+
+/** Which languages this computer can run, and how to get the missing ones. */
+function CodeEnvStatus({ on }: { on: boolean }): ReactElement | null {
+  const app = useApp()
+  const [env, setEnv] = useState<CodeEnv | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = (refresh: boolean): void => {
+    if (!app.backend.codeEnv) return
+    setBusy(true)
+    void app.backend
+      .codeEnv(refresh)
+      .then(setEnv)
+      .catch(() => setEnv(null))
+      .finally(() => setBusy(false))
+  }
+  useEffect(() => {
+    if (on) load(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on])
+  if (!on) return null
+  if (!app.backend.codeEnv) return <div className="code-env">Running code works in the desktop app.</div>
+  return (
+    <div className="code-env">
+      {!env ? (
+        <div>{busy ? 'Looking for Python and compilers…' : 'Could not check this computer.'}</div>
+      ) : (
+        <>
+          {env.toolchains.map((t) => (
+            <div key={t.language} className={t.available ? 'ok' : 'missing'}>
+              <span className="lang">{RUN_LANGUAGE_LABEL[t.language]}</span> {t.available ? (t.version ?? 'found') : t.hint}
+              {t.language === 'python' && t.available && env.pythonPackages.length > 0 && <span> · {env.pythonPackages.join(', ')}</span>}
+              {t.language === 'cpp' && t.available && <span> · {env.eigen ? 'Eigen' : 'no Eigen (brew install eigen)'}</span>}
+            </div>
+          ))}
+          <div className="sandbox">Isolation: {env.sandbox}.</div>
+        </>
+      )}
+      <button className="btn sm ghost" disabled={busy} onClick={() => load(true)}>
+        Check again
+      </button>
+    </div>
+  )
+}
 
 function Row({ name, desc, children }: { name: string; desc?: ReactNode; children: ReactNode }): ReactElement {
   return (
@@ -644,6 +688,17 @@ export function SettingsView(): ReactElement {
             desc="A concept is optional when no problem set or mock exam practises it or builds on it. When on, the plan, daily time, Today and course progress leave optional concepts out and the tutor does not suggest them; you can still learn any of them from the map. Courses with no problem sets or mocks linked to concepts yet keep everything."
           >
             <Toggle on={s.learning.skipOptional !== false} onChange={(v) => save({ learning: { skipOptional: v } })} label="Skip optional concepts" />
+          </Row>
+          <Row
+            name="Let the tutor run code"
+            desc={
+              <>
+                The tutor can put code on a card that you edit and run on this computer, with the output live, and check snippets itself. Each run is a separate process in a temporary folder with no network, no access to your files, and time, memory and output limits.
+                <CodeEnvStatus on={s.learning.runCode !== false} />
+              </>
+            }
+          >
+            <Toggle on={s.learning.runCode !== false} onChange={(v) => save({ learning: { runCode: v } })} label="Let the tutor run code" />
           </Row>
           <Row name="Items per practice session">
             <span className="row" style={{ gap: 6 }}>

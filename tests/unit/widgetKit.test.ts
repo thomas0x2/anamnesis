@@ -16,7 +16,7 @@ try {
   chromium = null
 }
 
-const kit = readFileSync(resolve('src/renderer/src/widgets/kit.js'), 'utf8')
+const kit = [readFileSync(resolve('src/renderer/src/widgets/kit.js'), 'utf8'), readFileSync(resolve('src/renderer/src/widgets/kit-control.js'), 'utf8')].join('\n;\n')
 
 describe.skipIf(!chromium)('widget kit', () => {
   let browser: Browser | null = null

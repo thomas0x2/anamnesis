@@ -9,8 +9,11 @@ import { Markdown } from '../components/Markdown'
 import { WIDGET_ERROR_EVENT, type WidgetErrorDetail } from './events'
 import kitCss from './kit.css?raw'
 import kitJs from './kit.js?raw'
+import kitControlJs from './kit-control.js?raw'
 
 const face = (family: string, weight: number, src: string): string => `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:block;src:url(${src}) format('woff2')}`
+// the kit plus its extensions, run in this order inside the frame
+const KIT = [kitJs, kitControlJs].join('\n;\n')
 const CSS = [face('IBM Plex Sans', 400, sans400), face('IBM Plex Sans', 600, sans600), face('IBM Plex Mono', 400, mono400), kitCss].join('\n')
 
 
@@ -21,7 +24,7 @@ export function WidgetView({ title, code, caption, height, html }: { title?: str
     const onMsg = (e: MessageEvent): void => {
       if (e.source !== ref.current?.contentWindow) return
       const d = e.data as { type?: string; height?: number; message?: string }
-      if (d?.type === 'widget-ready') ref.current?.contentWindow?.postMessage({ type: 'widget', css: CSS, kit: kitJs, code, html: html ?? null }, '*')
+      if (d?.type === 'widget-ready') ref.current?.contentWindow?.postMessage({ type: 'widget', css: CSS, kit: KIT, code, html: html ?? null }, '*')
       else if (d?.type === 'widget-size' && typeof d.height === 'number') setH(Math.max(60, Math.min(1200, Math.ceil(d.height))))
       else if (d?.type === 'widget-error') window.dispatchEvent(new CustomEvent<WidgetErrorDetail>(WIDGET_ERROR_EVENT, { detail: { title: title ?? null, message: String(d.message ?? 'error') } }))
     }

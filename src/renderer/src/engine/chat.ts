@@ -162,6 +162,12 @@ export class ChatController {
   private giveawayReturned = false
   /** block ids count from 1 in every agent process: this keeps a resumed agent's notes off the old ones */
   private run = ''
+  /**
+   * Set while the learner is in another course: the agent keeps its conversation and finishes what it is writing, but
+   * its tool calls (cards, look-ups, model updates) wait until the course is open again, since they read and write the
+   * open course.
+   */
+  private parkedGate: { promise: Promise<void>; open: () => void } | null = null
 
   constructor(
     private app: AppController,
@@ -213,8 +219,38 @@ export class ChatController {
     if ('error' in extra) this.cards.setAgentError(extra.error ? { message: extra.error, kind: 'agent', canRetry: true } : null)
   }
 
+  // ------------------------------------------------------------ parking (course switches)
+  /** The learner switches to another course: keep the agent and its open calls, hold its tools until they come back. */
+  async park(): Promise<void> {
+    if (!this.parkedGate) {
+      let open = (): void => {}
+      const promise = new Promise<void>((r) => (open = r))
+      this.parkedGate = { promise, open }
+    }
+    await this.cards.pause()
+    await this.save()
+  }
+
+  /** The learner is back in this course: held tool calls run now. */
+  unpark(): void {
+    const g = this.parkedGate
+    this.parkedGate = null
+    g?.open()
+  }
+
+  get parked(): boolean {
+    return !!this.parkedGate
+  }
+
+  private async whenActive(): Promise<void> {
+    while (this.parkedGate) await this.parkedGate.promise
+  }
+
   // ------------------------------------------------------------ agent lifecycle
   private async ensureAgent(): Promise<boolean> {
+    if (this.running) return true
+    // the system prompt describes the open course
+    await this.whenActive()
     if (this.running) return true
     this.setAgent('starting', { error: null })
     const c = this.chat
@@ -430,6 +466,8 @@ export class ChatController {
   }
 
   private async runTool(callId: string, name: string, args: Record<string, unknown>): Promise<void> {
+    // tools read and write the open course: a call made while the learner is in another course waits for them
+    await this.whenActive()
     // the call follows its streamed input: attach it to that item
     let item = [...this.chat.items].reverse().find((it): it is ToolItem => it.kind === 'tool' && it.name === name && !it.callId && it.status === 'streaming')
     if (item) this.updateItem(item.id, (it) => ({ ...(it as ToolItem), callId, args, status: 'running' }))

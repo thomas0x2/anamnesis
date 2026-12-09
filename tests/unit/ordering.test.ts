@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { newMaterial } from '../../src/shared/courseMap'
 import { emptyPrep } from '../../src/shared/exam'
 import { CourseGraph } from '../../src/shared/graph'
-import { conceptOrder, MAX_REVIEWS, MIN_REVIEWS, optionalConcepts, rankConcepts, REVIEW_SHARE, reviewCap } from '../../src/shared/ordering'
+import { conceptOrder, MAX_REVIEWS, solveNext, targetWork, MIN_REVIEWS, optionalConcepts, rankConcepts, REVIEW_SHARE, reviewCap } from '../../src/shared/ordering'
 import { LEARN_MIN, planCourse, REVIEW_MIN } from '../../src/shared/scheduler'
 import { courseProgress } from '../../src/shared/progress'
 import type { ConceptStatus, Course, CourseConcept, LearnerModel, Material } from '../../src/shared/types'
@@ -82,6 +82,66 @@ describe('conceptOrder with problem sets and mock exams', () => {
     const plan = planCourse({ course, learner: l, materials, prep }, NOW, null)
     expect(g.frontier(l, { materials, prep })[0]).toBe('p')
     expect(plan.steps.find((s) => s.kind === 'learn')?.conceptId).toBe('p')
+  })
+})
+
+describe('one set at a time', () => {
+  // f is a foundation every set needs. Serie 1 practises a1..a3, Serie 2 practises b, Serie 3 practises c1, c2.
+  // The old order (most sets served first) would spread over all three; now the order finishes one set first.
+  const cs = [
+    concept('f', [], ex('s1', 's2', 's3')),
+    concept('a1', ['f'], ex('s1')),
+    concept('a2', ['f'], ex('s1')),
+    concept('a3', ['f'], ex('s1')),
+    concept('b', ['f'], ex('s2')),
+    concept('c1', ['f'], ex('s3')),
+    concept('c2', ['f'], ex('s3')),
+    concept('z')
+  ]
+  const materials = [set('s1', 'Serie 1'), set('s2', 'Serie 2'), set('s3', 'Serie 3')]
+  const ctx = { materials, prep: emptyPrep() }
+
+  it('teaches the shared foundation first, because every set needs it', () => {
+    expect(conceptOrder(cs, learner({}), ctx)[0]).toBe('f')
+  })
+
+  it('targets the set with the fewest concepts left, and teaches only what it needs next', () => {
+    const l = learner({ f: 'developing' })
+    expect(targetWork(cs, l, ctx)?.work.material.id).toBe('s2')
+    const ranked = rankConcepts(cs, l, ctx)
+    expect(ranked[0].concept.id).toBe('b')
+    expect(ranked[0]).toMatchObject({ target: true, direct: true })
+    expect(ranked[0].towards?.material.id).toBe('s2')
+  })
+
+  it('prefers an earlier set when it needs about as much', () => {
+    // Serie 2 needs 2 concepts (f, b): far fewer than Serie 1 (4), so it wins although it comes later
+    expect(targetWork(cs, learner({}), ctx)?.work.material.id).toBe('s2')
+    const close = [concept('p1', [], ex('s1')), concept('p2', [], ex('s1')), concept('p3', [], ex('s1')), concept('p4', [], ex('s1')), concept('p5', [], ex('s1')), concept('q1', [], ex('s2')), concept('q2', [], ex('s2')), concept('q3', [], ex('s2')), concept('q4', [], ex('s2'))]
+    // Serie 1 needs 5, Serie 2 needs 4: 5 <= 4 + floor(4 * 0.25), so the earlier Serie 1
+    expect(targetWork(close, learner({}), ctx)?.work.material.id).toBe('s1')
+    expect(conceptOrder(close, learner({}), ctx).slice(0, 5)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5'])
+  })
+
+  it('stays on the target until it is solvable, then moves to the next set', () => {
+    // Serie 2 is solvable; Serie 1 needs a2, a3 (2) and Serie 3 needs c1, c2 (2): a tie, the earlier Serie 1
+    const l = learner({ f: 'developing', b: 'introduced', a1: 'introduced' })
+    expect(solveNext(cs, l, ctx)?.material.id).toBe('s2')
+    expect(targetWork(cs, l, ctx)?.work.material.id).toBe('s1')
+    expect(conceptOrder(cs, l, ctx).slice(0, 2)).toEqual(['a2', 'a3'])
+    const solved = learner({ f: 'developing', b: 'introduced', a1: 'introduced', a2: 'introduced', a3: 'introduced' })
+    expect(solveNext(cs, solved, ctx)?.material.id).toBe('s1')
+    expect(targetWork(cs, solved, ctx)?.work.material.id).toBe('s3')
+  })
+
+  it('puts concepts no set uses last', () => {
+    const order = conceptOrder(cs, learner({ f: 'developing' }), { ...ctx, skipOptional: false })
+    expect(order[order.length - 1]).toBe('z')
+  })
+
+  it('has no target without linked sets, and no set to solve', () => {
+    expect(targetWork(cs, learner({}), { materials: [], prep: emptyPrep() })).toBeNull()
+    expect(solveNext(cs, learner({}), null)).toBeNull()
   })
 })
 

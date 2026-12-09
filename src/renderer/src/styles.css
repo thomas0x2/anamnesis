@@ -5495,6 +5495,9 @@ svg.pace {
 .plan-kind.learn {
   color: var(--s2);
 }
+.plan-kind.solve {
+  color: var(--s4);
+}
 .plan-kind.mock {
   color: var(--s3);
 }

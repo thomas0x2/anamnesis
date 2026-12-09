@@ -122,12 +122,18 @@ describe('planSets', () => {
     expect(out.map((s) => s.material.id)).toEqual(['s2', 's3'])
   })
 
-  it('suggests learning the topic that brings a set closest to solvable, and never schedules sets', () => {
+  it('suggests solving the solvable set first, then learning the topic that brings the next set closest to solvable', () => {
     const p = planCourse(snap({ concepts, materials, learner: l, prep: { examDate: iso(at(60)), problemSets: 3 } }), NOW, null)
-    expect(p.steps.map((s) => s.kind)).toEqual(['learn'])
-    expect(p.steps[0].conceptId).toBe('c')
-    expect(p.steps[0].why).toContain('Serie 2')
+    expect(p.steps.map((s) => s.kind)).toEqual(['solve', 'learn'])
+    expect(p.steps[0]).toMatchObject({ title: 'Solve Serie 1', materialId: 's1' })
+    expect(p.steps[1].conceptId).toBe('c')
+    expect(p.steps[1].why).toContain('Serie 2')
     expect(p.sets.ready).toBe(1)
+  })
+
+  it('stops suggesting a set once it is done', () => {
+    const p = planCourse(snap({ concepts, materials, learner: l, prep: { examDate: iso(at(60)), problemSets: 3, submissions: [done('s1')] } }), NOW, null)
+    expect(p.steps.map((s) => s.kind)).toEqual(['learn'])
   })
 
   it('reaches a missing topic through its prerequisites', () => {

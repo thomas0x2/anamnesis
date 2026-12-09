@@ -5,6 +5,7 @@ import type { AgentToolDef } from './agentTypes'
 import { CHEAT_KINDS } from './cheatsheet'
 import { BREAK_IDEAS, BREAK_TOOL_NAME } from './studyTime'
 import { CODE_RUN_DOC, RUN_LANGUAGES } from './codeRun'
+import { ASM_WIDGET_DOC, machineLevelCourse } from './asmDoc'
 import type { CourseGraph } from './graph'
 import { conceptModelLine, conceptPlaces, coreRules } from './prompts'
 import { blockSchema, interactionSchema, modelUpdateSchema, planSchema } from './schema'
@@ -263,6 +264,7 @@ export function buildAgentSystemPrompt(course: Course, graph: CourseGraph, learn
   if (ctx.cheatsheet) out.push('', ctx.cheatsheet)
   if (ctx.breaks) out.push('', ctx.breaks)
   out.push('', ctx.code ? `${CODE_RUN_DOC}\n${ctx.code}` : 'Running code is not available in this session: show code as plain code blocks, never as run blocks.')
+  if (machineLevelCourse(course)) out.push('', ASM_WIDGET_DOC)
   out.push('', '# This session')
   if (ctx.mode === 'learn' && ctx.goalConceptId) {
     const g = graph.get(ctx.goalConceptId)

@@ -7,14 +7,16 @@ import sans600 from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-nor
 import { Icon } from '../components/Icon'
 import { Markdown } from '../components/Markdown'
 import { WIDGET_ERROR_EVENT, type WidgetErrorDetail } from './events'
+import asmCss from './asm.css?raw'
+import asmJs from './asm.js?raw'
 import kitCss from './kit.css?raw'
 import kitJs from './kit.js?raw'
 import kitControlJs from './kit-control.js?raw'
 
 const face = (family: string, weight: number, src: string): string => `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:block;src:url(${src}) format('woff2')}`
 // the kit plus its extensions, run in this order inside the frame
-const KIT = [kitJs, kitControlJs].join('\n;\n')
-const CSS = [face('IBM Plex Sans', 400, sans400), face('IBM Plex Sans', 600, sans600), face('IBM Plex Mono', 400, mono400), kitCss].join('\n')
+const KIT = [kitJs, kitControlJs, asmJs].join('\n;\n')
+const CSS = [face('IBM Plex Sans', 400, sans400), face('IBM Plex Sans', 600, sans600), face('IBM Plex Mono', 400, mono400), kitCss, asmCss].join('\n')
 
 
 export function WidgetView({ title, code, caption, height, html }: { title?: string | null; code: string; caption?: string | null; height?: number | null; html?: string | null }): ReactElement {

@@ -6,7 +6,7 @@ import { emptyProofAnswer, markProof, proofComplete, reasonBank, type ProofAnswe
 import type { ProofStep } from '@shared/types'
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { Icon } from './Icon'
-import type { InputProps } from './Interactions'
+import { BlankPreview, type InputProps } from './Interactions'
 import { Markdown } from './Markdown'
 import { VoiceButton } from './Voice'
 
@@ -72,6 +72,7 @@ export function ProofInput({ it, disabled, final, onChange, onSubmit, initial, m
                     }
                   }}
                 />
+                {!final && <BlankPreview value={val} />}
                 {final && ok === false && b && <span className="tiny" style={{ color: 'var(--good)', marginRight: 4 }}>{b.accepted[0]}</span>}
               </span>
             )

@@ -1,13 +1,14 @@
 // Answer inputs for the interaction types. Each reports its current answer (or null) upward.
 import { blankMatches } from '@shared/grading'
-import { evalNumber } from '@shared/mathx'
+import { evalNumber, exprToTex } from '@shared/mathx'
+import { isCodeTemplate } from '@shared/mdtex'
 import type { Interaction } from '@shared/types'
 import { hashString, shuffle } from '@shared/util'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { AnswerPayload } from '../engine/session'
 import { fmtValue } from '../lib/axes'
 import { Icon } from './Icon'
-import { Markdown } from './Markdown'
+import { Markdown, Tex } from './Markdown'
 import { VoiceButton } from './Voice'
 import { appendDictation } from '@shared/liveStt'
 
@@ -242,7 +243,7 @@ export function FillInput({ it, disabled, final, onChange, onSubmit, initial }: 
   const [vals, setVals] = useState<Record<string, string>>(init ?? {})
   useEffect(() => onChange(Object.values(vals).some((v) => v.trim()) ? { kind: 'fill', values: vals } : null), [vals]) // eslint-disable-line react-hooks/exhaustive-deps
   const parts = template.split(/\[\[([^\]]+)\]\]/g)
-  const isCode = /\n/.test(template) && /(=|\(|def |import |np\.|return|for )/.test(template)
+  const isCode = isCodeTemplate(template)
   const width = (id: string): string => {
     const b = blanks.find((x) => x.id === id)
     const len = Math.max(4, ...(b?.accepted ?? []).map((a) => a.length))
@@ -256,7 +257,7 @@ export function FillInput({ it, disabled, final, onChange, onSubmit, initial }: 
   return (
     <div className={`fill-template ${isCode ? 'code' : ''}`}>
       {parts.map((p, i) => {
-        if (i % 2 === 0) return isCode ? <span key={i}>{p}</span> : <Markdown key={i} text={p} inline />
+        if (i % 2 === 0) return isCode ? <span key={i}>{p}</span> : <TemplateText key={i} text={p} />
         const id = p.trim()
         const b = blanks.find((x) => x.id === id)
         const ok = final && b ? blankMatches(b.accepted, vals[id] ?? '') : null
@@ -280,10 +281,37 @@ export function FillInput({ it, disabled, final, onChange, onSubmit, initial }: 
                 }
               }}
             />
+            {!final && !isCode && <BlankPreview value={vals[id] ?? ''} />}
             {final && ok === false && b && <span className="tiny" style={{ color: 'var(--good)', marginRight: 4 }}>{b.accepted[0]}</span>}
           </span>
         )
       })}
     </div>
+  )
+}
+
+/** Markdown text between blanks, keeping the template's line breaks (inline Markdown drops them). */
+export function TemplateText({ text }: { text: string }): ReactElement {
+  const lines = text.replace(/\n{2,}/g, '\n').split('\n')
+  return (
+    <>
+      {lines.map((ln, j) => (
+        <span key={j}>
+          {j > 0 && <br />}
+          {ln && <Markdown text={ln} inline />}
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** A live rendering of what the learner types into a blank ("-x3-2*x2+u" shown as math), like the numeric answer's "= …". */
+export function BlankPreview({ value }: { value: string }): ReactElement | null {
+  const tex = useMemo(() => exprToTex(value), [value])
+  if (!tex) return null
+  return (
+    <span className="blank-preview" aria-hidden="true">
+      <Tex latex={tex} display={false} />
+    </span>
   )
 }

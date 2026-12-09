@@ -8,6 +8,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/agentTypes'
 import type { LlmErrorKind } from '../shared/types'
+import { exitDetail, thrownDetail } from './errorDetail'
 import { buildEnv } from './claudeCli'
 import { classifyCli, cliArgs, cliEnv, cliError, cliUsage, geminiToolName, NOT_FOUND, parseCliLine, resolveGeminiPath, workspace, type GeminiCliConfig } from './geminiCli'
 import { McpBridge, type McpEndpoint } from './mcpBridge'
@@ -189,7 +190,7 @@ export class GeminiCliAgentHost {
       run.started = true
       void writeFile(this.marker(run.cfg, run.req.sessionId), JSON.stringify({ chatId, at: new Date().toISOString() }), 'utf8').catch(() => {})
     }
-    run.emit({ chatId, type: 'turn_end', ok: r.ok, costUsd: null, ...(r.ok ? {} : { error: r.error ?? 'The Gemini CLI stopped.', errorKind: r.kind ?? 'other' }) })
+    run.emit({ chatId, type: 'turn_end', ok: r.ok, costUsd: null, ...(r.ok ? {} : { error: r.error ?? 'The Gemini CLI stopped.', errorKind: r.kind ?? 'other', ...(r.detail ? { errorDetail: r.detail } : {}) }) })
     run.busy = false
     run.emit({ chatId, type: 'status', status: 'idle' })
     const next = run.queue.shift()
@@ -197,7 +198,7 @@ export class GeminiCliAgentHost {
   }
 
   /** One CLI run for one learner message; the model may call the app's tools any number of times in it. */
-  private async once(run: Run, text: string, resumeId: string | null): Promise<{ ok: boolean; error?: string; kind?: LlmErrorKind }> {
+  private async once(run: Run, text: string, resumeId: string | null): Promise<{ ok: boolean; error?: string; kind?: LlmErrorKind; detail?: string }> {
     const chatId = run.req.chatId
     const env = cliEnv(await buildEnv(run.bin), run.sysFile)
     env.ANAMNESIS_MCP_URL = run.endpoint.url
@@ -259,7 +260,7 @@ export class GeminiCliAgentHost {
       child.stdin.on('error', () => {
         /* reported via close */
       })
-      const done = (ok: boolean, error?: string, kind?: LlmErrorKind): void => {
+      const done = (ok: boolean, error?: string, kind?: LlmErrorKind, detail?: string): void => {
         if (run.child === child) run.child = null
         run.cfg.timing?.({
           type: 'agent',
@@ -272,16 +273,16 @@ export class GeminiCliAgentHost {
           tools,
           ok
         })
-        resolve(ok ? { ok } : { ok, error, kind })
+        resolve(ok ? { ok } : { ok, error, kind, detail })
       }
-      child.on('error', (err) => done(false, String(err), classifyCli(String(err))))
+      child.on('error', (err) => done(false, String(err), classifyCli(String(err)), thrownDetail(err)))
       child.on('close', (code) => {
         if (buf.trim()) handle(buf.trim())
         if (run.stopped) return done(false, 'Stopped', 'cancelled')
         if (result?.ok && code === 0) return done(true)
         const why = `${result?.error ?? ''}\n${stderr}`
         const session = /resuming session|Invalid session identifier/i.test(why) ? 'Error resuming session' : /Session ID .* already exists/i.test(why) ? 'Session already exists' : null
-        done(false, session ?? cliError(why, code), classifyCli(why, code))
+        done(false, session ?? cliError(why, code), classifyCli(why, code), exitDetail('gemini', code, why))
       })
       child.stdin.end(text, 'utf8')
     })

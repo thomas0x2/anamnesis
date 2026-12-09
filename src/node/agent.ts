@@ -10,6 +10,7 @@ import { MCP_SERVER, toolShortName, type AgentEvent, type AgentStartRequest, typ
 import type { LlmErrorKind } from '../shared/types'
 import { applyAuth, authProblem, buildEnv, quietEnv, resolveClaudePath, type CliConfig } from './claudeCli'
 import { McpBridge, type McpEndpoint } from './mcpBridge'
+import { cliResultDetail, exitDetail, thrownDetail } from './errorDetail'
 import { claudeUsage } from './timing'
 
 interface Pending {
@@ -198,7 +199,7 @@ export class AgentHost {
           type: 'turn_end',
           ok,
           costUsd: typeof msg.total_cost_usd === 'number' ? msg.total_cost_usd : null,
-          ...(ok ? {} : { error: text.slice(0, 600), errorKind: classify(text) })
+          ...(ok ? {} : { error: text.slice(0, 600), errorKind: classify(text), errorDetail: cliResultDetail(msg) })
         })
         emit({ chatId, type: 'status', status: 'idle' })
         const next = run.queue.shift()
@@ -235,7 +236,7 @@ export class AgentHost {
     }
     child.on('error', (err) => {
       cleanup()
-      emit({ chatId, type: 'exit', error: String(err), errorKind: classify(String(err)) })
+      emit({ chatId, type: 'exit', error: String(err), errorKind: classify(String(err)), errorDetail: thrownDetail(err) })
     })
     child.on('close', (code, signal) => {
       if (buf.trim()) handle(buf.trim())
@@ -243,7 +244,7 @@ export class AgentHost {
       if (code === 0 || run.stopped || signal) emit({ chatId, type: 'exit' })
       else {
         const text = stderr.trim() || `claude exited with code ${code}`
-        emit({ chatId, type: 'exit', error: text.slice(-600), errorKind: classify(text) })
+        emit({ chatId, type: 'exit', error: text.slice(-600), errorKind: classify(text), errorDetail: exitDetail('claude', code, stderr) })
       }
     })
     return { ok: true }

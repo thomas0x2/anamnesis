@@ -8,6 +8,7 @@ import { CODE_EXTENSIONS } from '../shared/exam'
 import { openaiCost, textOpenAIModels } from '../shared/models'
 import type { Effort, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult } from '../shared/types'
 import { sseJson } from './gemini'
+import { eventDetail, httpDetail, thrownDetail } from './errorDetail'
 
 export const OPENAI_BASE = 'https://api.openai.com/v1'
 
@@ -27,7 +28,7 @@ export type OpenAIItem = Record<string, unknown>
 export const NO_KEY = 'OpenAI is chosen in Settings, but no OpenAI API key is saved. Add one under Settings → Models, or pick another provider for this task.'
 
 /** What a failed HTTP call means for the app. */
-export function openaiError(status: number, body: string): { kind: LlmErrorKind; message: string } {
+export function openaiError(status: number, body: string, headers?: Headers | null): { kind: LlmErrorKind; message: string; detail: string } {
   let msg = body
   let code = ''
   try {
@@ -38,12 +39,61 @@ export function openaiError(status: number, body: string): { kind: LlmErrorKind;
     /* not JSON */
   }
   msg = msg.trim().slice(0, 500) || `HTTP ${status}`
-  if (status === 401 || status === 403) return { kind: 'auth', message: `OpenAI rejected the API key: ${msg}` }
-  if (status === 429 && /insufficient_quota/.test(code + body)) return { kind: 'rate_limit', message: `Your OpenAI credits are used up: ${msg}` }
-  if (status === 429) return { kind: 'rate_limit', message: `OpenAI is busy or the rate limit is reached: ${msg}` }
-  if (status === 404 || /model_not_found/.test(code)) return { kind: 'not_found', message: `OpenAI does not know this model: ${msg}` }
-  if (status === 400) return { kind: 'invalid', message: `OpenAI refused the request: ${msg}` }
-  return { kind: 'other', message: `OpenAI error (${status}): ${msg}` }
+  const detail = httpDetail(status, body, headers)
+  const tag = codeTag(code)
+  const r = (kind: LlmErrorKind, message: string): { kind: LlmErrorKind; message: string; detail: string } => ({ kind, message: `${message}${tag}`, detail })
+  if (status === 401 || status === 403) return r('auth', `OpenAI rejected the API key (HTTP ${status}): ${msg}`)
+  if (status === 429 && /insufficient_quota/.test(code + body)) return r('rate_limit', `Your OpenAI credits are used up: ${msg}`)
+  if (status === 429) return r('rate_limit', `OpenAI is busy or the rate limit is reached (HTTP 429): ${msg}`)
+  if (status === 404 || /model_not_found/.test(code)) return r('not_found', `OpenAI does not know this model: ${msg}`)
+  if (/context_length_exceeded/.test(code + body)) return r('invalid', `The conversation is too long for this model: ${msg}`)
+  if (status === 400) return r('invalid', `OpenAI refused the request (HTTP 400): ${msg}`)
+  return r('other', `OpenAI error (HTTP ${status}): ${msg}`)
+}
+
+/** " [code]" for a message, from the error's code and type (empty when there are none). */
+function codeTag(code: string): string {
+  const parts = [...new Set(code.split(/\s+/).filter((c) => c && c !== 'null' && c !== 'undefined'))]
+  return parts.length ? ` [${parts.join(', ')}]` : ''
+}
+
+interface OpenAIErrorBody {
+  type?: string | null
+  code?: string | null
+  message?: string | null
+  param?: string | null
+}
+
+/** The kind of a failure the API names by code or type. */
+function kindOfCode(code: string): LlmErrorKind {
+  if (/rate_limit|insufficient_quota|quota/.test(code)) return 'rate_limit'
+  if (/invalid_api_key|authentication|permission/.test(code)) return 'auth'
+  if (/model_not_found/.test(code)) return 'not_found'
+  if (/context_length_exceeded|invalid_request|invalid_prompt|invalid_/.test(code)) return 'invalid'
+  return 'other'
+}
+
+/**
+ * An `error` event in the stream. The API nests the details ({ type: 'error', error: { type, code, message, param } }),
+ * although the docs show them flat ({ type: 'error', code, message, param }): both are read.
+ */
+export function openaiStreamError(ev: Record<string, unknown>): { kind: LlmErrorKind; message: string; detail: string } {
+  const nested = ev.error && typeof ev.error === 'object' ? (ev.error as OpenAIErrorBody) : null
+  const e: OpenAIErrorBody = nested ?? (ev as OpenAIErrorBody)
+  const type = nested ? nested.type : null
+  const code = `${e.code ?? ''} ${type ?? ''}`
+  const msg = (typeof e.message === 'string' && e.message.trim()) || (typeof ev.error === 'string' && ev.error) || 'no message'
+  const param = e.param ? ` (param: ${e.param})` : ''
+  return { kind: kindOfCode(code), message: `${msg}${param}${codeTag(code)}`, detail: eventDetail('Stream error event', ev) }
+}
+
+/** A failed response (response.failed): its error, or null when it did not fail. */
+export function failedResponse(response: Record<string, unknown> | undefined): { kind: LlmErrorKind; message: string; detail: string } | null {
+  if (!response || response.status !== 'failed') return null
+  const e = (response.error ?? {}) as OpenAIErrorBody
+  const code = e.code ?? ''
+  const { output: _o, instructions: _i, tools: _t, input: _in, ...meta } = response
+  return { kind: kindOfCode(code), message: `${e.message || 'the response failed'}${codeTag(code)}`, detail: eventDetail('Failed response', meta) }
 }
 
 const MIME: Record<string, string> = {
@@ -160,13 +210,13 @@ export async function runOpenAI(req: LlmRequest, cfg: OpenAIConfig, onEvent: (e:
       signal: ctl.signal
     })
     if (!res.ok) {
-      const e = openaiError(res.status, await res.text().catch(() => ''))
-      return done({ ok: false, errorKind: e.kind, error: e.message })
+      const e = openaiError(res.status, await res.text().catch(() => ''), res.headers)
+      return done({ ok: false, errorKind: e.kind, error: e.message, errorDetail: e.detail })
     }
     onEvent({ id: req.id, type: 'status', status: 'started' })
     let text = ''
     let final: Record<string, unknown> | undefined
-    let failure: string | null = null
+    let failure: ReturnType<typeof openaiStreamError> | null = null
     let lastPartial = 0
     let writing = false
     let reasoning = 0
@@ -183,7 +233,7 @@ export async function runOpenAI(req: LlmRequest, cfg: OpenAIConfig, onEvent: (e:
       } else if (type === 'response.completed' || type === 'response.incomplete' || type === 'response.failed') {
         final = ev.response as Record<string, unknown>
         usage = (final?.usage as Record<string, unknown>) ?? null
-      } else if (type === 'error') failure = String(ev.message ?? 'error')
+      } else if (type === 'error') failure = openaiStreamError(ev)
       if (Date.now() - lastPartial > 150 && text) {
         lastPartial = Date.now()
         const pp = parsePartialJson(text)
@@ -191,18 +241,19 @@ export async function runOpenAI(req: LlmRequest, cfg: OpenAIConfig, onEvent: (e:
       }
     }
     const costUsd = openaiCost(model, openaiUsage(usage))
-    if (failure) return done({ ok: false, errorKind: 'other', error: `OpenAI error: ${failure}`, costUsd })
+    const failed = failure ?? failedResponse(final)
+    if (failed) return done({ ok: false, errorKind: failed.kind, error: `OpenAI stopped: ${failed.message}`, errorDetail: failed.detail, costUsd })
     const why = stopReason(final)
     try {
       const data = JSON.parse(text)
       if (why && !text.trim()) throw new Error(why)
       return done({ ok: true, data, costUsd })
     } catch {
-      return done({ ok: false, errorKind: 'invalid', error: `OpenAI did not return the structured answer: ${why ?? 'it was not valid JSON'}.`, costUsd })
+      return done({ ok: false, errorKind: 'invalid', error: `OpenAI did not return the structured answer: ${why ?? 'it was not valid JSON'}.`, errorDetail: final ? eventDetail('Final response', { status: final.status, incomplete_details: final.incomplete_details, error: final.error, usage: final.usage }) : 'The stream ended without a final response event.', costUsd })
     }
   } catch (e) {
     if (ctl.signal.aborted) return done(timedOut ? { ok: false, errorKind: 'timeout', error: `No answer within ${timeoutSec} s` } : { ok: false, errorKind: 'cancelled', error: 'Cancelled' })
-    return done({ ok: false, errorKind: 'other', error: `Could not reach OpenAI: ${String((e as Error)?.message ?? e)}` })
+    return done({ ok: false, errorKind: 'other', error: `Could not reach OpenAI: ${String((e as Error)?.message ?? e)}`, errorDetail: thrownDetail(e) })
   } finally {
     clearTimeout(timer)
     running.delete(req.id)

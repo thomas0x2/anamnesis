@@ -41,7 +41,7 @@ export type ChatItem = { pos?: number } & (
       result: string | null
       at: string
     }
-  | { id: string; kind: 'note'; tone: 'info' | 'error'; text: string; at: string }
+  | { id: string; kind: 'note'; tone: 'info' | 'error'; text: string; at: string; /** what the provider said, for "Copy details" */ detail?: string }
 )
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
@@ -79,6 +79,8 @@ export interface ChatView {
   agent: 'off' | 'starting' | 'thinking' | 'writing' | 'waiting' | 'idle'
   model: string | null
   error: string | null
+  /** what the provider said about the error, for "Copy details" */
+  errorDetail?: string | null
 }
 
 const CARD_TOOLS = new Set(['explain', 'ask'])
@@ -216,7 +218,7 @@ export class ChatController {
     this.view.set((v) => ({ ...v, agent, ...extra }))
     const label = { starting: 'Starting the tutor…', thinking: 'The tutor is thinking…', writing: 'The tutor is writing…' }[agent as string] ?? null
     this.cards.setAgentStatus(label)
-    if ('error' in extra) this.cards.setAgentError(extra.error ? { message: extra.error, kind: 'agent', canRetry: true } : null)
+    if ('error' in extra) this.cards.setAgentError(extra.error ? { message: extra.error, kind: 'agent', canRetry: true, detail: extra.errorDetail ?? null } : null)
   }
 
   // ------------------------------------------------------------ parking (course switches)
@@ -268,7 +270,7 @@ export class ChatController {
       (e) => this.onEvent(e)
     )
     if (!r.ok) {
-      this.setAgent('off', { error: r.error ?? 'The tutor could not start.' })
+      this.setAgent('off', { error: r.error ?? 'The tutor could not start.', errorDetail: r.errorDetail ?? null })
       return false
     }
     this.running = true
@@ -442,14 +444,14 @@ export class ChatController {
       }
       case 'turn_end':
         if (e.costUsd) this.patch((c) => ({ ...c, costUsd: c.costUsd + (e.costUsd ?? 0) }))
-        if (!e.ok) this.add({ id: uid('n_'), kind: 'note', tone: 'error', text: e.error || 'The tutor stopped with an error.', at: nowIso() })
+        if (!e.ok) this.add({ id: uid('n_'), kind: 'note', tone: 'error', text: e.error || 'The tutor stopped with an error.', at: nowIso(), ...(e.errorDetail ? { detail: e.errorDetail } : {}) })
         this.setAgent(this.hasWaiting() ? 'waiting' : 'idle')
         if (this.notes.length) void this.message(this.takeNotes())
         return
       case 'exit':
         this.running = false
         for (const it of this.chat.items) if (it.kind === 'tool' && it.status === 'running') this.updateItem(it.id, (x) => ({ ...(x as ToolItem), status: 'interrupted', callId: null }))
-        this.setAgent('off', e.error ? { error: e.error } : {})
+        this.setAgent('off', e.error ? { error: e.error, errorDetail: e.errorDetail ?? null } : {})
         return
     }
   }

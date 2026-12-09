@@ -2969,6 +2969,34 @@ kbd {
 .note.error {
   border-color: color-mix(in srgb, var(--bad) 50%, transparent);
 }
+.note:has(.error-details) {
+  align-items: flex-start;
+}
+.note-body {
+  flex: 1;
+  min-width: 0;
+}
+.error-details-actions {
+  gap: 4px;
+  margin-top: 6px;
+  margin-left: -8px;
+}
+.error-details-text {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  background: var(--bg, rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-2, inherit);
+}
 .note.error svg {
   color: var(--bad);
 }

@@ -14,6 +14,7 @@ import { parsePartialJson } from '../shared/partialJson'
 import { geminiThinking } from '../shared/models'
 import { sttPrompt, type CloudSttRequest } from '../shared/stt'
 import type { Effort, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult } from '../shared/types'
+import { exitDetail, thrownDetail } from './errorDetail'
 import { buildEnv } from './claudeCli'
 import type { TimingLog } from './timing'
 
@@ -268,6 +269,8 @@ export interface CliRun {
   model: string | null
   error: string | null
   errorKind: LlmErrorKind | null
+  /** the CLI's own error and the end of its stderr, for "Copy details" */
+  detail?: string
   stats: Record<string, unknown> | null
   durationMs: number
 }
@@ -354,13 +357,13 @@ export async function runCli(
     child.stderr.on('data', (c: string) => {
       stderr = (stderr + c).slice(-6000)
     })
-    child.on('error', (err) => finish({ ok: false, error: String(err), errorKind: classifyCli(String(err)), stats: null }))
+    child.on('error', (err) => finish({ ok: false, error: String(err), errorKind: classifyCli(String(err)), detail: thrownDetail(err), stats: null }))
     child.on('close', (code) => {
       if (buf.trim()) handle(buf.trim())
       if (result?.ok && code === 0) finish({ ok: true, error: null, errorKind: null, stats: result.stats })
       else {
         const why = `${result?.error ?? ''}\n${stderr}`
-        finish({ ok: false, error: cliError(why, code), errorKind: classifyCli(why, code), stats: result?.stats ?? null })
+        finish({ ok: false, error: cliError(why, code), errorKind: classifyCli(why, code), detail: exitDetail('gemini', code, why), stats: result?.stats ?? null })
       }
     })
     child.stdin.on('error', () => {
@@ -393,7 +396,7 @@ export async function runGeminiCli(req: LlmRequest, cfg: GeminiCliConfig, onEven
     (s) => onEvent({ id: req.id, type: 'status', status: s })
   )
   const base = { id: req.id, model: r.model, durationMs: r.durationMs, costUsd: null }
-  if (!r.ok) return { ...base, ok: false, errorKind: r.errorKind ?? 'other', error: r.error ?? 'The Gemini CLI failed.' }
+  if (!r.ok) return { ...base, ok: false, errorKind: r.errorKind ?? 'other', error: r.error ?? 'The Gemini CLI failed.', ...(r.detail ? { errorDetail: r.detail } : {}) }
   try {
     return { ...base, ok: true, data: JSON.parse(jsonText(r.text)) }
   } catch {

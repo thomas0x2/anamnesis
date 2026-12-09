@@ -857,6 +857,8 @@ export interface LlmResult {
   data?: unknown
   error?: string
   errorKind?: LlmErrorKind
+  /** everything the provider said about a failure (status, codes, body), for "Copy details" */
+  errorDetail?: string
   model?: string | null
   durationMs?: number
   costUsd?: number | null
@@ -917,7 +919,7 @@ export interface Backend {
   gitlab(op: GlOp): Promise<GlResult<unknown>>
   info(): Promise<AppInfo>
   /** Start the tutor agent for a chat; events stream until it exits. */
-  agentStart(req: AgentStartRequest, onEvent: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind }>
+  agentStart(req: AgentStartRequest, onEvent: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind; errorDetail?: string }>
   agentSend(chatId: string, text: string): Promise<boolean>
   agentToolResult(chatId: string, callId: string, result: AgentToolResult): Promise<void>
   agentStop(chatId: string): Promise<void>

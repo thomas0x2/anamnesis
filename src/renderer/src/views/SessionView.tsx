@@ -7,6 +7,7 @@ import type { Card, CardResponse, PlanNodeState, Session, StepRecord } from '@sh
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Blocks } from '../components/Blocks'
 import { CardView, type PredictionRef } from '../components/CardView'
+import { ErrorDetails } from '../components/ErrorDetails'
 import { Icon } from '../components/Icon'
 import { Markdown } from '../components/Markdown'
 import { PlanGraph } from '../components/PlanGraph'
@@ -207,7 +208,10 @@ function StreamItem({ it }: { it: ChatItem }): ReactElement | null {
       return (
         <div className={`note ${it.tone}`}>
           <Icon name={it.tone === 'error' ? 'alert' : 'info'} size={16} />
-          <span>{it.text}</span>
+          <div className="note-body">
+            <span>{it.text}</span>
+            <ErrorDetails detail={it.detail} />
+          </div>
         </div>
       )
     case 'tool':
@@ -520,6 +524,7 @@ function ErrorCard({ sc, v }: { sc: SessionController; v: View }): ReactElement 
           <div className="small" style={{ marginTop: 2 }}>
             <Markdown text={e.message} />
           </div>
+          <ErrorDetails detail={e.detail} />
           <div className="row" style={{ marginTop: 12 }}>
             {e.canRetry && (
               <button className="btn primary sm" onClick={() => void sc.retry()}>

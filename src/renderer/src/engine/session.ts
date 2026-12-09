@@ -78,7 +78,7 @@ export interface SessionView {
   cursor: { step: number; card: number };
   drafts: Record<string, CardDraft>;
   status: { label: string; tokens: number; startedAt: number } | null;
-  error: { message: string; kind: string; canRetry: boolean } | null;
+  error: { message: string; kind: string; canRetry: boolean; /** what the provider said, for "Copy details" */ detail?: string | null } | null;
   planReview: boolean;
   chatBusy: boolean;
 }
@@ -604,6 +604,7 @@ export class SessionController {
             message: `The tutor stopped early (${res.error}). Continue with what arrived, then retry.`,
             kind: res.errorKind ?? "other",
             canRetry: true,
+            detail: res.errorDetail ?? null,
           },
         }));
         return;
@@ -623,6 +624,7 @@ export class SessionController {
           message: errorText(res),
           kind: res.errorKind ?? "other",
           canRetry: true,
+          detail: res.errorDetail ?? null,
         },
       }));
       return;

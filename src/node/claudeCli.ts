@@ -9,6 +9,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { parsePartialJson } from '../shared/partialJson'
+import { cliResultDetail, exitDetail, thrownDetail } from './errorDetail'
 import type { TimingLog } from './timing'
 import type { ClaudeAuth, Effort, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult } from '../shared/types'
 
@@ -293,11 +294,11 @@ export async function runClaude(req: LlmRequest, cfg: CliConfig, onEvent: (e: Ll
           try {
             finish({ id: req.id, ok: true, data: JSON.parse(msg.result), costUsd: cost })
           } catch {
-            finish({ id: req.id, ok: false, errorKind: 'invalid', error: 'The model did not return structured output.', costUsd: cost })
+            finish({ id: req.id, ok: false, errorKind: 'invalid', error: 'The model did not return structured output.', errorDetail: cliResultDetail(msg), costUsd: cost })
           }
         } else {
           const text = typeof msg.result === 'string' ? msg.result : JSON.stringify(msg.errors ?? msg.subtype ?? 'error')
-          finish({ id: req.id, ok: false, errorKind: classify(text), error: text.slice(0, 600), costUsd: cost })
+          finish({ id: req.id, ok: false, errorKind: classify(text), error: text.slice(0, 600), errorDetail: cliResultDetail(msg), costUsd: cost })
         }
       }
     }
@@ -316,12 +317,12 @@ export async function runClaude(req: LlmRequest, cfg: CliConfig, onEvent: (e: Ll
     child.stderr.on('data', (c: string) => {
       stderr = (stderr + c).slice(-4000)
     })
-    child.on('error', (err) => finish({ id: req.id, ok: false, errorKind: classify(String(err)), error: String(err) }))
+    child.on('error', (err) => finish({ id: req.id, ok: false, errorKind: classify(String(err)), error: String(err), errorDetail: thrownDetail(err) }))
     child.on('close', (code) => {
       if (buf.trim()) handle(buf.trim())
       if (!settled) {
         const text = stderr.trim() || `claude exited with code ${code}`
-        finish({ id: req.id, ok: false, errorKind: classify(text), error: text.slice(-600) })
+        finish({ id: req.id, ok: false, errorKind: classify(text), error: text.slice(-600), errorDetail: exitDetail('claude', code, stderr) })
       }
     })
     child.stdin.on('error', () => {

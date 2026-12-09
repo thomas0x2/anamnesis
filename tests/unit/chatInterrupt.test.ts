@@ -128,3 +128,44 @@ describe('questions in the middle of a tutoring turn', () => {
     expect(t.cc.cards.s.steps.length).toBe(1)
   })
 })
+
+// Switching to another course mid-lesson parks the tutor session instead of stopping it: the agent keeps its
+// conversation and open calls, and its tools (which read and write the open course) wait until the learner is back.
+describe('switching course during a tutor session', () => {
+  it('an open card keeps waiting for its answer across the switch', async () => {
+    const t = setup()
+    await t.cc.begin('start')
+    t.ask('c1', 'Gap at 2^40?')
+    await t.tick()
+    await t.cc.park()
+    expect(t.cc.parked).toBe(true)
+    t.cc.unpark()
+    t.answer(0)
+    await t.tick()
+    expect(t.results.at(-1)).toMatchObject({ callId: 'c1' })
+    expect(t.results.at(-1)!.text).toMatch(/The learner/)
+  })
+
+  it('a card the tutor shows while the learner is in another course appears only when they are back', async () => {
+    const t = setup()
+    await t.cc.begin('start')
+    await t.cc.park()
+    t.explain('c1', 'Machine epsilon')
+    await t.tick()
+    expect(t.cc.cards.s.steps.length).toBe(0)
+    t.cc.unpark()
+    await t.tick()
+    expect(t.cc.cards.s.steps.length).toBe(1)
+  })
+
+  it('a tutor that has to start again waits for the course to be open (its system prompt describes it)', async () => {
+    const t = setup()
+    await t.cc.park()
+    const sending = t.cc.send('Hello')
+    await t.tick()
+    expect(t.sent).toEqual([])
+    t.cc.unpark()
+    await sending
+    expect(t.sent).toEqual(['The learner wrote: "Hello"'])
+  })
+})

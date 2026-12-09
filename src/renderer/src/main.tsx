@@ -21,6 +21,7 @@ async function boot(): Promise<void> {
   })
   const saveAll = async (): Promise<void> => {
     await app.session.get()?.save()
+    await app.saveParked()
     await app.flush()
   }
   backend.onBeforeQuit?.(saveAll)

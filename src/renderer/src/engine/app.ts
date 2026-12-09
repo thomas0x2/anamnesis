@@ -217,6 +217,8 @@ export class AppController {
   private taskMapFailedAt = 0
   /** builds and folder checks of the courses that are not open */
   readonly background: BackgroundWork
+  /** tutor sessions of courses the learner switched away from, kept running so they pick up where they were */
+  private parkedChats = new Map<string, ChatController>()
 
   constructor(readonly backend: Backend) {
     this.base = BUILTIN_COURSES[0]
@@ -389,6 +391,19 @@ export class AppController {
 
   private async resumeActive(): Promise<void> {
     const active = this.state.get().activeSessionId
+    // the tutor session left running when the learner switched away comes back as it was (agent, open cards, side lesson)
+    const parked = this.parkedChats.get(this.courseId)
+    if (parked) {
+      this.parkedChats.delete(this.courseId)
+      if (!this.goneFromMap(parked.cards.s) && (!active || active === parked.cards.s.id)) {
+        this.chat.set(parked)
+        this.session.set(parked.cards)
+        parked.unpark()
+        return
+      }
+      parked.unpark()
+      await parked.stop()
+    }
     if (!active) return
     const s = await this.backend.readJson<Session>(`sessions/${active}`)
     const rec = s?.agentChatId ? await this.backend.readJson<ChatRecord>(`chats/${s.agentChatId}`) : null
@@ -429,7 +444,14 @@ export class AppController {
   // ------------------------------------------------------------ courses
   async switchCourse(id: string): Promise<void> {
     if (id === this.courseId) return
-    await this.leaveCurrent()
+    const cc = this.chat.get()
+    if (cc) {
+      // the tutor session stays alive while the learner is in the other course
+      void this.parkedChats.get(this.courseId)?.stop()
+      this.parkedChats.set(this.courseId, cc)
+      this.chat.set(null)
+      await cc.park()
+    } else await this.leaveCurrent()
     this.session.set(null)
     await this.flush()
     // the course being left stops building now: its material stays half done and picks up in the background
@@ -493,6 +515,12 @@ export class AppController {
   async removeCourse(id: string): Promise<void> {
     if (BUILTIN_COURSES.some((c) => c.id === id)) return
     if (id === this.courseId) await this.switchCourse('numcs')
+    const parked = this.parkedChats.get(id)
+    this.parkedChats.delete(id)
+    if (parked) {
+      parked.unpark()
+      await parked.stop()
+    }
     this.metas = this.metas.filter((m) => m.id !== id)
     await this.backend.writeJson('courses-index', this.metas)
     this.refreshCourseList()
@@ -1247,6 +1275,11 @@ export class AppController {
   private scheduleSave(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => void this.flush(), 400)
+  }
+
+  /** Save the tutor sessions kept running in courses that are not open (when the app quits). */
+  async saveParked(): Promise<void> {
+    await Promise.all([...this.parkedChats.values()].map((cc) => cc.save().catch(() => {})))
   }
 
   async flush(): Promise<void> {

@@ -358,6 +358,27 @@ async function coursesFlow(page) {
     if (!alive) throw new Error('the app froze after switching course while the other course was mapping')
   }
   step('switching course while the other one maps its queue keeps the app responsive')
+  // a tutor session survives a trip to another course: the tutor keeps its place and goes on from the open card
+  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.getByRole('button', { name: 'Agent chat' }).click()
+  await nav(page, 'Course').click()
+  await page.getByRole('button', { name: 'Practice a mix' }).click()
+  await page.locator('.session .phases').waitFor()
+  const openCard = page.locator('.session .card.current:not(.plan-review)')
+  await openCard.waitFor({ timeout: 15_000 })
+  const cardText = (await openCard.textContent())?.slice(0, 80)
+  await page.locator('.course-btn').click()
+  await page.getByRole('menuitemradio', { name: /Fixture Systems|FS/ }).click()
+  await page.locator('.course-btn', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.locator('.course-btn').click()
+  await page.getByRole('menuitemradio', { name: /NumCS/ }).click()
+  await page.locator('.course-btn', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
+  await page.getByRole('button', { name: /Continue/ }).first().click()
+  await openCard.waitFor({ timeout: 15_000 })
+  if ((await openCard.textContent())?.slice(0, 80) !== cardText) throw new Error('the open card changed after switching course and back')
+  if (!((await runChat(page, 'practice across a course switch')) > 0)) throw new Error('the practice session did not go on after switching course and back')
+  step('a tutor session goes on where it was after switching to another course and back')
 }
 let shotN = 0
 const seenKinds = new Set()

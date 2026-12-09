@@ -93,6 +93,31 @@ function makePdf(lines) {
   return out
 }
 
+/** A run block: the learner runs the tutor's code on this computer, edits it and runs it again (last: another chat slows the course-switch checks). */
+async function runBlockFlow(page) {
+  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.getByText('Let the tutor run code', { exact: true }).waitFor()
+  await page.locator('.code-env .lang', { hasText: 'Python' }).waitFor({ timeout: 30_000 })
+  step('Settings list the languages this computer can run and how runs are isolated')
+  await nav(page, 'Tutor').click()
+  const box = page.getByRole('textbox', { name: 'Message to the tutor' })
+  await box.fill('Show me some code I can run')
+  await box.press('Enter')
+  const rb = page.locator('.session .card.current .run-block').first()
+  await rb.waitFor({ timeout: 15_000 })
+  await rb.getByRole('button', { name: 'Run' }).click()
+  await rb.locator('.run-output').getByText('equal to 1? False').waitFor({ timeout: 30_000 })
+  await rb.locator('.run-status').getByText(/Exit 0/).waitFor()
+  const editor = rb.getByRole('textbox', { name: 'code' })
+  await editor.fill((await editor.inputValue()).replace('step = 0.1', 'step = 0.5').replace('range(10)', 'range(2)'))
+  await rb.getByRole('button', { name: 'Run again' }).click()
+  await rb.locator('.run-output').getByText('equal to 1? True').waitFor({ timeout: 30_000 })
+  await rb.getByRole('button', { name: 'Reset' }).waitFor()
+  if (shotsDir) await rb.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-run-block.png`) })
+  await page.locator('.session .card.current').getByRole('button', { name: /Continue/ }).click()
+  step('run block: the learner ran the tutor\'s code on this computer, edited it and ran it again')
+}
+
 /** A second course built from PDFs in a folder: create it, read and map the files, add one more later, switch back. */
 async function coursesFlow(page) {
   const folder = join(dataDir, 'fixture-course')
@@ -702,6 +727,7 @@ async function flow(page) {
   if (shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-open-chat.png`) })
   await nav(page, 'Tutor').click()
 
+
   step('guided session (classic mode)')
   await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
   await page.getByRole('button', { name: 'Guided sessions' }).click()
@@ -828,7 +854,8 @@ async function flow(page) {
   await page.getByRole('button', { name: 'Demo tutor', exact: true }).click()
   step('a model per task: switching course maps to Gemini asks for a Google key, effort levels follow the provider')
   if (!electronMode) await coursesFlow(page)
-  else {
+  await runBlockFlow(page)
+  if (electronMode) {
     // a dialog opened from the top bar must sit outside its window-drag region: on macOS that region
     // swallows clicks on inputs (Playwright's synthetic clicks are not affected, so check the CSS)
     await page.locator('.course-btn').click()

@@ -20,6 +20,8 @@ import type { LlmRequest, LlmResult } from '../src/shared/types'
 import { fakeCapture } from '../src/shared/platform'
 import { checkCeOp, fakeCodeExpert } from '../src/shared/codeExpert'
 import { checkGlOp, fakeGitLab } from '../src/shared/gitlab'
+import { CodeRunner } from '../src/node/codeRunner'
+import type { CodeRunRequest } from '../src/shared/codeRun'
 
 const port = Number(process.env.PORT ?? 5318)
 const dataDir = resolve(process.env.ANAMNESIS_DATA_DIR ?? join(tmpdir(), 'anamnesis-dev'))
@@ -30,6 +32,7 @@ const store = new JsonStore(dataDir)
 // the browser dev server has no keychain: API keys come from its own environment
 const providers = new Providers({ dataDir: () => dataDir, key: (p) => (p === 'google' ? process.env.GEMINI_API_KEY : p === 'openai' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY) || null })
 const fakeAgents = new FakeAgentHost(120)
+const code = new CodeRunner()
 /** which host runs each chat (the provider can change between chats) */
 const fakeChats = new Set<string>()
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${port}`, `localhost:${port}`, '127.0.0.1:5317', 'localhost:5317'])
@@ -127,6 +130,26 @@ const server = createServer((req, res) => {
         case 'POST /api/codeexpert': {
           const op = checkCeOp(await body<unknown>(req))
           return send(res, 200, fake ? fakeCodeExpert(op) : { ok: false, signedIn: true, error: 'Code Expert sync works in the desktop app' })
+        }
+        case 'GET /api/code/env':
+          return send(res, 200, await code.env(url.searchParams.get('refresh') === '1', { linuxImage: (await loadSettings(store)).learning.linuxImage ?? null }))
+        case 'POST /api/code/stop': {
+          const { runId } = await body<{ runId: string }>(req)
+          code.stop(String(runId))
+          return send(res, 200, { ok: true })
+        }
+        // streamed like /api/generate: one JSON line per event, the result last
+        case 'POST /api/code/run': {
+          const r = await body<CodeRunRequest>(req)
+          res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
+          const learning = (await loadSettings(store)).learning
+          if (!learning.runCode) {
+            res.end(JSON.stringify({ result: { runId: r.runId, ok: false, stage: 'unavailable', error: 'Running code is turned off (Settings → Learning).', exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' } }) + '\n')
+            return
+          }
+          const result = await code.run(r, (event) => res.write(JSON.stringify({ event }) + '\n'), { linuxImage: learning.linuxImage ?? null })
+          res.end(JSON.stringify({ result }) + '\n')
+          return
         }
         case 'GET /api/test':
           if (fake) return send(res, 200, { ok: true, message: 'Dev server in fake mode: the scripted tutor answers.', path: null, version: null })

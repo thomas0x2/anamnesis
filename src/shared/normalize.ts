@@ -16,6 +16,7 @@ import {
   type TutorStep
 } from './types'
 import { clamp, hashString, shuffle } from './util'
+import { runLanguage, RUN_LIMITS } from './codeRun'
 
 type Raw = Record<string, unknown>
 const isObj = (x: unknown): x is Raw => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -178,6 +179,29 @@ export function normalizeBlock(raw: unknown): Block | null {
       const source = ns(c?.source) ?? (typeof code === 'string' ? ns(code) : null) ?? ns(raw.source) ?? md
       if (!source) return null
       b.code = { language: ns(c?.language) ?? ns(raw.language) ?? 'python', source: source.replace(/^```\w*\s*/, '').replace(/```\s*$/, '') }
+      return b
+    }
+    case 'run': {
+      // { run: { language, source, ... } }, or the fields beside type, or a code object with a language
+      const rj = jsonish(raw.run)
+      const r = isObj(rj) ? rj : isObj(raw.code) ? (raw.code as Record<string, unknown>) : raw
+      const source = (ns(r.source) ?? (typeof raw.code === 'string' ? ns(raw.code) : null) ?? '').replace(/^```[\w+-]*\s*/, '').replace(/```\s*$/, '')
+      const language = runLanguage(r.language ?? raw.language)
+      if (!source.trim()) return null
+      if (!language) return { type: 'code', code: { language: ns(r.language) ?? null, source } }
+      const flags = strArr(r.flags)
+      b.run = {
+        language,
+        source: source.slice(0, RUN_LIMITS.maxSourceChars),
+        title: ns(r.title) ?? ns(raw.title),
+        caption: ns(r.caption) ?? md,
+        stdin: ns(r.stdin),
+        harness: language === 'asm' ? ns(r.harness) : null,
+        flags: flags.length ? flags : null,
+        emitAsm: (language === 'c' || language === 'cpp') && r.emitAsm === true,
+        autoRun: r.autoRun === true,
+        linux: r.linux === true
+      }
       return b
     }
     case 'table': {

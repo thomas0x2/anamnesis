@@ -1,6 +1,7 @@
 // JSON Schemas for structured model output (passed to `claude -p --json-schema`).
 // Kept flat: one block shape with optional fields instead of a deep oneOf, which models fill more reliably.
 import { BLOCK_TYPES, CARD_KINDS, DEMO_IDS, INTERACTION_TYPES } from './types'
+import { RUN_LANGUAGES } from './codeRun'
 
 type S = Record<string, unknown>
 const str: S = { type: 'string' }
@@ -60,6 +61,23 @@ export const blockSchema = obj(
     page: nint,
     label: nstr,
     code: nullable(obj({ language: nstr, source: str }, ['source'])),
+    run: nullable(
+      obj(
+        {
+          language: { type: 'string', enum: [...RUN_LANGUAGES] },
+          source: str,
+          title: nstr,
+          caption: nstr,
+          stdin: nstr,
+          harness: { ...nstr, description: 'asm only: C source with main that calls the assembly' },
+          flags: narr(str),
+          emitAsm: nbool,
+          autoRun: nbool,
+          linux: nbool
+        },
+        ['language', 'source']
+      )
+    ),
     table: nullable(obj({ headers: arr(str), rows: arr(arr(str)) }))
   },
   ['type']

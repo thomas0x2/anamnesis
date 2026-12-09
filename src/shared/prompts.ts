@@ -76,6 +76,7 @@ Part 1: multiple choice, marked (S) single correct or (M) multiple correct, ofte
 - mermaid: md = Mermaid source (flowchart TD / graph LR) for algorithm flows or concept maps. Keep labels short and quote labels that contain symbols.
 - script: page = PDF page number of the lecture notes, label (e.g. "Thm. 2.4.11"), md = what to look at there.
 - code: code.language "python", code.source.
+- run: code the learner can edit and run on their computer, output shown live (see "Running code" when the session offers it; otherwise use code blocks). run.language (python, c, cpp, asm), run.source, run.title, run.caption.
 - table: table.headers, table.rows (strings, inline math allowed).
 
 # Widget kit (widget blocks)

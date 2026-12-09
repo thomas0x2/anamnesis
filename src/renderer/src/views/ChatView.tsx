@@ -2,6 +2,7 @@
 // for agent sessions: the composer with local voice dictation, the agent status and look-up lines.
 import type { AgentMode } from '@shared/agentTools'
 import { normalizeBlock } from '@shared/normalize'
+import { RUN_LANGUAGE_LABEL, runLanguage } from '@shared/codeRun'
 import type { Block } from '@shared/types'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Blocks } from '../components/Blocks'
@@ -119,6 +120,11 @@ export function Composer({ value, onChange, onSend, placeholder, autoFocus }: { 
   )
 }
 
+const runLabel = (x: unknown): string => {
+  const l = runLanguage(x)
+  return l ? RUN_LANGUAGE_LABEL[l] : 'some'
+}
+
 /** A look-up the agent made (script, course map, mind model): one quiet line in the stream. */
 export function ToolView({ it }: { it: ToolItem }): ReactElement | null {
   if (it.step !== null) return null
@@ -133,6 +139,8 @@ export function ToolView({ it }: { it: ToolItem }): ReactElement | null {
       ? Array.isArray(a.pages) && a.pages.length
         ? `Read the script, pages ${a.pages[0]}${a.pages[1] && a.pages[1] !== a.pages[0] ? `–${a.pages[1]}` : ''}`
         : `Searched the script${a.query ? ` for “${String(a.query)}”` : ''}`
+      : it.name === 'run_code'
+        ? `${it.status === 'running' || it.status === 'streaming' ? 'Running' : 'Ran'} ${runLabel(a.language)} code to check it`
       : it.name === 'platform_page'
         ? 'Read the page open in the platform window'
         : it.name === 'course'
@@ -142,7 +150,7 @@ export function ToolView({ it }: { it: ToolItem }): ReactElement | null {
           : it.name === 'update_learner'
             ? 'Updated your mind model'
             : it.name
-  return <ToolLine icon={it.name === 'read_script' ? 'book' : it.name === 'update_learner' || it.name === 'learner' ? 'mind' : 'search'} text={text} error={it.status === 'error' ? it.result : null} busy={it.status === 'streaming' || it.status === 'running'} />
+  return <ToolLine icon={it.name === 'run_code' ? 'play' : it.name === 'read_script' ? 'book' : it.name === 'update_learner' || it.name === 'learner' ? 'mind' : 'search'} text={text} error={it.status === 'error' ? it.result : null} busy={it.status === 'streaming' || it.status === 'running'} />
 }
 
 function ToolLine({ icon, text, error, busy }: { icon: string; text: string; error?: string | null; busy?: boolean }): ReactElement {

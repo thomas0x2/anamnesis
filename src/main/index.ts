@@ -13,6 +13,8 @@ import { addUsage, looksLikeApiKey, normalizeUsage } from '../shared/usage'
 import type { CloudSttRequest } from '../shared/stt'
 import type { LiveSttEvent, LiveSttStart } from '../shared/liveStt'
 import { LiveSttHost } from '../node/liveStt'
+import { CodeRunner } from '../node/codeRunner'
+import type { CodeRunEvent, CodeRunRequest } from '../shared/codeRun'
 import { ApiKeyVault } from './apiKey'
 import { checkCeOp, fakeCodeExpert } from '../shared/codeExpert'
 import { checkGlOp, fakeGitLab } from '../shared/gitlab'
@@ -59,6 +61,8 @@ const vaults: Record<KeyProvider, ApiKeyVault> = {
 const keyProvider = (p: unknown): KeyProvider => (p === 'google' || p === 'openai' ? p : 'anthropic')
 const providers = new Providers({ dataDir, key: (p) => vaults[p].get() })
 const liveStt = new LiveSttHost({ key: (p) => vaults[p].get() })
+const code = new CodeRunner()
+app.on('will-quit', () => code.stopAll())
 
 // what the calls cost, per day (see src/shared/usage.ts); writes are chained so none is lost
 let usageChain: Promise<void> = Promise.resolve()
@@ -273,6 +277,19 @@ function registerIpc(): void {
     return process.env.ANAMNESIS_FAKE === '1' ? fakeGitLab(op) : runGitLab(op, win)
   })
   // seconds since the last keyboard or mouse input anywhere on the computer (the study timer's inactivity pause)
+  ipcMain.handle('code:env', async (_e, refresh: unknown) => code.env(refresh === true, { linuxImage: (await loadSettings(store)).learning.linuxImage ?? null }))
+  ipcMain.handle('code:run', async (event, req: CodeRunRequest) => {
+    const learning = (await loadSettings(store)).learning
+    if (!learning.runCode) return { runId: String(req?.runId), ok: false, stage: 'unavailable', error: 'Running code is turned off (Settings → Learning).', exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' }
+    return code.run(
+      req,
+      (e: CodeRunEvent) => {
+        if (!event.sender.isDestroyed()) event.sender.send('code:event', e)
+      },
+      { linuxImage: learning.linuxImage ?? null }
+    )
+  })
+  ipcMain.handle('code:stop', (_e, runId: unknown) => code.stop(String(runId)))
   ipcMain.handle('app:idle', () => powerMonitor.getSystemIdleTime())
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: dataDir(), platform: process.platform, backend: 'electron' }))
 }

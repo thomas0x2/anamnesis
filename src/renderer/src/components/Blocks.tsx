@@ -9,6 +9,7 @@ import { useStore } from '../engine/store'
 import { Chart, sample, SERIES_COLORS, type ChartSeries } from './Chart'
 import { Icon } from './Icon'
 import { Markdown, Tex } from './Markdown'
+import { RunBlock } from './RunBlock'
 
 export function Blocks({ blocks, live = false }: { blocks: Block[]; live?: boolean }): ReactElement {
   return (
@@ -54,6 +55,8 @@ const BlockView = memo(function BlockView({ block: b, live }: { block: Block; li
       return <ScriptRef page={b.page ?? null} label={b.label ?? null} md={b.md ?? null} />
     case 'code':
       return b.code ? <CodeBlock source={b.code.source} language={b.code.language ?? 'python'} /> : null
+    case 'run':
+      return b.run ? <RunBlock spec={b.run} caption={b.run.caption ?? b.md ?? null} /> : null
     case 'table':
       return b.table ? <TableBlock headers={b.table.headers} rows={b.table.rows} caption={b.md ?? null} /> : null
     default:

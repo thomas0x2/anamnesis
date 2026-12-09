@@ -7,7 +7,8 @@ import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/a
 import { openaiCost } from '../shared/models'
 import type { Effort, LlmErrorKind } from '../shared/types'
 import { sseJson } from './gemini'
-import { NO_KEY, OPENAI_BASE, openaiError, openaiSchema, openaiUsage, reasoningOf, stopReason, type OpenAIItem } from './openai'
+import { eventDetail, thrownDetail } from './errorDetail'
+import { failedResponse, NO_KEY, OPENAI_BASE, openaiError, openaiSchema, openaiStreamError, openaiUsage, reasoningOf, stopReason, type OpenAIItem } from './openai'
 import type { TimingLog } from './timing'
 
 export interface OpenAIAgentConfig {
@@ -164,16 +165,16 @@ export class OpenAIAgentHost {
     run.cost = 0
     run.history.push({ role: 'user', content: text })
     let ended = false
-    const end = (ok: boolean, error?: string, errorKind?: LlmErrorKind): void => {
+    const end = (ok: boolean, error?: string, errorKind?: LlmErrorKind, errorDetail?: string): void => {
       if (ended) return
       ended = true
-      run.emit({ chatId, type: 'turn_end', ok, costUsd: run.cost || null, ...(ok ? {} : { error, errorKind }) })
+      run.emit({ chatId, type: 'turn_end', ok, costUsd: run.cost || null, ...(ok ? {} : { error, errorKind, ...(errorDetail ? { errorDetail } : {}) }) })
     }
     try {
       for (let step = 0; step < MAX_STEPS && !run.stopped; step++) {
         const r = await this.call(run)
         if (run.stopped) return
-        if ('error' in r) return end(false, r.error, r.kind)
+        if ('error' in r) return end(false, r.error, r.kind, r.detail)
         for (const item of r.items) {
           const i = inputItem(item)
           if (i) run.history.push(i)
@@ -212,7 +213,7 @@ export class OpenAIAgentHost {
   }
 
   /** One model call: streams the text to the app and returns the model's output items. */
-  private async call(run: Run): Promise<{ items: OpenAIItem[] } | { error: string; kind: LlmErrorKind }> {
+  private async call(run: Run): Promise<{ items: OpenAIItem[] } | { error: string; kind: LlmErrorKind; detail?: string }> {
     const chatId = run.req.chatId
     const ctl = new AbortController()
     run.ctl = ctl
@@ -244,15 +245,15 @@ export class OpenAIAgentHost {
         signal: ctl.signal
       })
       if (!res.ok) {
-        const e = openaiError(res.status, await res.text().catch(() => ''))
+        const e = openaiError(res.status, await res.text().catch(() => ''), res.headers)
         log(false)
-        return { error: e.message, kind: e.kind }
+        return { error: e.message, kind: e.kind, detail: e.detail }
       }
       const items: OpenAIItem[] = []
       let blockId = `o${++this.calls}`
       let writing = false
       let final: Record<string, unknown> | undefined
-      let failure: string | null = null
+      let failure: ReturnType<typeof openaiStreamError> | null = null
       for await (const ev of sseJson(res.body)) {
         const type = ev.type as string
         if (firstAt === null && (type === 'response.output_item.added' || type === 'response.output_text.delta')) firstAt = Date.now()
@@ -273,16 +274,23 @@ export class OpenAIAgentHost {
         } else if (type === 'response.completed' || type === 'response.incomplete' || type === 'response.failed') {
           final = ev.response as Record<string, unknown>
           usage = (final?.usage as Record<string, unknown>) ?? null
-        } else if (type === 'error') failure = String(ev.message ?? 'error')
+        } else if (type === 'error') failure = openaiStreamError(ev)
       }
-      const why = failure ?? (items.length ? null : stopReason(final))
-      log(!why, items)
-      if (why) return { error: `OpenAI stopped: ${why}`, kind: 'other' }
+      const failed = failure ?? failedResponse(final)
+      const why = failed ? null : items.length ? null : stopReason(final)
+      log(!failed && !why, items)
+      if (failed) return { error: `OpenAI stopped: ${failed.message}`, kind: failed.kind, detail: failed.detail }
+      if (why)
+        return {
+          error: `OpenAI stopped: ${why}`,
+          kind: 'other',
+          detail: final ? eventDetail('Final response', { status: final.status, incomplete_details: final.incomplete_details, error: final.error, usage: final.usage }) : 'The stream ended without a final response event (response.completed / incomplete / failed).'
+        }
       return { items }
     } catch (e) {
       if (ctl.signal.aborted) return { error: 'Stopped', kind: 'cancelled' }
       log(false)
-      return { error: `Could not reach OpenAI: ${String((e as Error)?.message ?? e)}`, kind: 'other' }
+      return { error: `Could not reach OpenAI: ${String((e as Error)?.message ?? e)}`, kind: 'other', detail: thrownDetail(e) }
     } finally {
       run.ctl = null
     }

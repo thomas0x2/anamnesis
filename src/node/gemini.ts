@@ -7,6 +7,7 @@ import { geminiThinking, textGeminiModels } from '../shared/models'
 import { CODE_EXTENSIONS } from '../shared/exam'
 import { sttPrompt, type CloudSttRequest } from '../shared/stt'
 import type { Effort, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult } from '../shared/types'
+import { eventDetail, httpDetail, thrownDetail } from './errorDetail'
 
 export const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -36,20 +37,33 @@ export interface GeminiContent {
 export const NO_KEY = 'Gemini is chosen in Settings, but no Google AI API key is saved. Add one under Settings → Models, sign in with your Google account there instead, or pick Claude for this task.'
 
 /** What a failed HTTP call means for the app. */
-export function geminiError(status: number, body: string): { kind: LlmErrorKind; message: string } {
+export function geminiError(status: number, body: string, headers?: Headers | null): { kind: LlmErrorKind; message: string; detail: string } {
   let msg = body
+  let code = ''
   try {
     const j = JSON.parse(body) as { error?: { message?: string; status?: string } }
     if (j.error?.message) msg = j.error.message
+    code = j.error?.status ?? ''
   } catch {
     /* not JSON */
   }
   msg = msg.trim().slice(0, 500) || `HTTP ${status}`
-  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(body)) return { kind: 'auth', message: `Google rejected the API key: ${msg}` }
-  if (status === 429) return { kind: 'rate_limit', message: `Gemini is busy or the quota is used up: ${msg}` }
-  if (status === 404) return { kind: 'not_found', message: `Gemini does not know this model: ${msg}` }
-  if (status === 400) return { kind: 'invalid', message: `Gemini refused the request: ${msg}` }
-  return { kind: 'other', message: `Gemini error (${status}): ${msg}` }
+  const tag = code ? ` [${code}]` : ''
+  const r = (kind: LlmErrorKind, message: string): { kind: LlmErrorKind; message: string; detail: string } => ({ kind, message: `${message}${tag}`, detail: httpDetail(status, body, headers) })
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(body)) return r('auth', `Google rejected the API key (HTTP ${status}): ${msg}`)
+  if (status === 429) return r('rate_limit', `Gemini is busy or the quota is used up (HTTP 429): ${msg}`)
+  if (status === 404) return r('not_found', `Gemini does not know this model: ${msg}`)
+  if (status === 400) return r('invalid', `Gemini refused the request (HTTP 400): ${msg}`)
+  return r('other', `Gemini error (HTTP ${status}): ${msg}`)
+}
+
+/** An error sent inside the stream ({ error: { code, message, status } }), or null. */
+export function geminiStreamError(ev: Record<string, unknown>): { kind: LlmErrorKind; message: string; detail: string } | null {
+  if (!ev.error || typeof ev.error !== 'object') return null
+  const e = ev.error as { code?: number; message?: string; status?: string }
+  const status = typeof e.code === 'number' ? e.code : 500
+  const g = geminiError(status, JSON.stringify(ev))
+  return { ...g, detail: eventDetail('Stream error event', ev) }
 }
 
 /** Server-sent events: one JSON object per `data:` line. */
@@ -172,8 +186,8 @@ export async function runGemini(req: LlmRequest, cfg: GeminiConfig, onEvent: (e:
       signal: ctl.signal
     })
     if (!res.ok) {
-      const e = geminiError(res.status, await res.text().catch(() => ''))
-      return done({ ok: false, errorKind: e.kind, error: e.message })
+      const e = geminiError(res.status, await res.text().catch(() => ''), res.headers)
+      return done({ ok: false, errorKind: e.kind, error: e.message, errorDetail: e.detail })
     }
     onEvent({ id: req.id, type: 'status', status: 'started' })
     let text = ''
@@ -182,7 +196,9 @@ export async function runGemini(req: LlmRequest, cfg: GeminiConfig, onEvent: (e:
     let blocked: string | null = null
     let lastPartial = 0
     let writing = false
+    let failure: ReturnType<typeof geminiStreamError> = null
     for await (const ev of sseJson(res.body)) {
+      failure = failure ?? geminiStreamError(ev)
       const c = chunkParts(ev)
       if (c.blocked) blocked = c.blocked
       if (c.finish) finish = c.finish
@@ -205,17 +221,18 @@ export async function runGemini(req: LlmRequest, cfg: GeminiConfig, onEvent: (e:
         if (pp.value !== undefined) onEvent({ id: req.id, type: 'partial', partial: pp.value })
       }
     }
+    if (failure) return done({ ok: false, errorKind: failure.kind, error: failure.message, errorDetail: failure.detail })
     if (blocked) return done({ ok: false, errorKind: 'invalid', error: `Gemini blocked the request (${blocked}).` })
     try {
       const data = JSON.parse(text)
       return done({ ok: true, data, costUsd: null })
     } catch {
       const why = finish === 'MAX_TOKENS' ? 'the answer was cut off (too long)' : finish && finish !== 'STOP' ? `it stopped (${finish})` : 'it was not valid JSON'
-      return done({ ok: false, errorKind: 'invalid', error: `Gemini did not return the structured answer: ${why}.` })
+      return done({ ok: false, errorKind: 'invalid', error: `Gemini did not return the structured answer: ${why}.`, errorDetail: `Finish reason: ${finish ?? '(none)'}\nAnswer text (${text.length} characters, first 500):\n${text.slice(0, 500)}` })
     }
   } catch (e) {
     if (ctl.signal.aborted) return done(timedOut ? { ok: false, errorKind: 'timeout', error: `No answer within ${timeoutSec} s` } : { ok: false, errorKind: 'cancelled', error: 'Cancelled' })
-    return done({ ok: false, errorKind: 'other', error: `Could not reach Gemini: ${String((e as Error)?.message ?? e)}` })
+    return done({ ok: false, errorKind: 'other', error: `Could not reach Gemini: ${String((e as Error)?.message ?? e)}`, errorDetail: thrownDetail(e) })
   } finally {
     clearTimeout(timer)
     running.delete(req.id)

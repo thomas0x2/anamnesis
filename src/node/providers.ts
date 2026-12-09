@@ -15,6 +15,7 @@ import { cancelGeminiCli, listGeminiCliModels, runGeminiCli, testGeminiCli, tran
 import { GeminiCliAgentHost } from './geminiCliAgent'
 import { cancelOpenAI, listOpenAIModels, runOpenAI, testOpenAI, type OpenAIConfig } from './openai'
 import { OpenAIAgentHost } from './openaiAgent'
+import { errorLog, fullDetail, type ErrorLog, type ErrorRecord } from './errorDetail'
 import { timingLog, type TimingLog } from './timing'
 
 export interface ProviderDeps {
@@ -24,6 +25,8 @@ export interface ProviderDeps {
   fetch?: typeof fetch
   /** where model call timings go (default: <data>/logs/model-timing.jsonl) */
   timing?: TimingLog
+  /** where failed model calls go (default: console and <data>/logs/model-errors.jsonl) */
+  errors?: ErrorLog
 }
 
 type Host = AgentHost | GeminiAgentHost | GeminiCliAgentHost | OpenAIAgentHost
@@ -35,9 +38,29 @@ export class Providers {
   readonly openaiAgents = new OpenAIAgentHost()
   private hostOf = new Map<string, Host>()
   private readonly timing: TimingLog
+  private readonly errors: ErrorLog
 
   constructor(private readonly deps: ProviderDeps) {
     this.timing = deps.timing ?? timingLog(deps.dataDir)
+    this.errors = deps.errors ?? errorLog(deps.dataDir)
+  }
+
+  /** Logs a failure and returns the full text behind "Copy details" (who failed, when, what the provider said). */
+  private failed(r: ErrorRecord): string {
+    this.errors(r)
+    return fullDetail(r)
+  }
+
+  /** The agent's events, with each failure logged and its details completed. */
+  private watchAgent(chatId: string, provider: Provider, model: string | null, emit: (e: AgentEvent) => void): (e: AgentEvent) => void {
+    return (e) => {
+      if ((e.type === 'turn_end' && !e.ok) || (e.type === 'exit' && e.error)) {
+        if (e.errorKind === 'cancelled') return emit(e)
+        const errorDetail = this.failed({ type: 'agent', provider, model, chatId, errorKind: e.errorKind, message: e.error ?? 'The tutor stopped with an error.', detail: e.errorDetail })
+        return emit({ ...e, errorDetail })
+      }
+      emit(e)
+    }
   }
 
   cliConfig(s: Settings, route?: Route): CliConfig {
@@ -100,6 +123,10 @@ export class Providers {
         : await runClaude(r, this.cliConfig(s, route), watch)
     if (req.kind !== 'test')
       this.timing({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, firstMs: firstAt === null ? null : firstAt - started, totalMs: Date.now() - started, ...(out.usage ?? {}), ok: out.ok })
+    if (!out.ok && out.errorKind !== 'cancelled') {
+      const errorDetail = this.failed({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, errorKind: out.errorKind, message: out.error ?? 'The call failed.', detail: out.errorDetail })
+      return { ...out, errorDetail, route }
+    }
     return { ...out, route }
   }
 
@@ -137,8 +164,15 @@ export class Providers {
     return join(this.deps.dataDir(), 'openai-chats')
   }
 
-  async agentStart(req: AgentStartRequest, s: Settings, emit: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind }> {
+  async agentStart(req: AgentStartRequest, s: Settings, emit: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind; errorDetail?: string }> {
     const route = routeFor('chat', s, req.effort ?? null)
+    const model = route.provider === 'openai' ? route.model || OPENAI_DEFAULT_MODEL : route.model || null
+    const r = await this.startAgent(req, s, route, this.watchAgent(req.chatId, route.provider, model, emit))
+    if (r.ok || r.errorKind === 'cancelled') return r
+    return { ...r, errorDetail: this.failed({ type: 'agent', provider: route.provider, model, chatId: req.chatId, errorKind: r.errorKind, message: r.error ?? 'The tutor could not start.' }) }
+  }
+
+  private async startAgent(req: AgentStartRequest, s: Settings, route: Route, emit: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind }> {
     this.agentStop(req.chatId)
     const r = { ...req, model: route.model || undefined, effort: route.effort ?? undefined }
     if (route.provider === 'gemini' && this.viaCli(s)) {

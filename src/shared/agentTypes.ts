@@ -29,8 +29,8 @@ export type AgentEvent =
   | { chatId: string; type: 'tool_call'; callId: string; name: string; args: Record<string, unknown> }
   /** the tool call was abandoned by the agent (it stopped or was interrupted) */
   | { chatId: string; type: 'tool_cancel'; callId: string }
-  | { chatId: string; type: 'turn_end'; ok: boolean; error?: string; errorKind?: LlmErrorKind; costUsd?: number | null }
-  | { chatId: string; type: 'exit'; error?: string; errorKind?: LlmErrorKind }
+  | { chatId: string; type: 'turn_end'; ok: boolean; error?: string; errorKind?: LlmErrorKind; errorDetail?: string; costUsd?: number | null }
+  | { chatId: string; type: 'exit'; error?: string; errorKind?: LlmErrorKind; errorDetail?: string }
 
 export interface AgentToolResult {
   text: string

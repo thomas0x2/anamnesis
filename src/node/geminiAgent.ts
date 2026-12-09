@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { geminiThinking } from '../shared/models'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/agentTypes'
 import type { Effort, LlmErrorKind } from '../shared/types'
-import { chunkParts, GEMINI_BASE, geminiError, geminiSchema, NO_KEY, sseJson, type GeminiContent, type GeminiPart } from './gemini'
+import { thrownDetail } from './errorDetail'
+import { chunkParts, GEMINI_BASE, geminiError, geminiSchema, geminiStreamError, NO_KEY, sseJson, type GeminiContent, type GeminiPart } from './gemini'
 import { geminiUsage, type TimingLog } from './timing'
 
 export interface GeminiAgentConfig {
@@ -169,16 +170,16 @@ export class GeminiAgentHost {
     run.busy = true
     pushUser(run.history, [{ text }])
     let ended = false
-    const end = (ok: boolean, error?: string, errorKind?: LlmErrorKind): void => {
+    const end = (ok: boolean, error?: string, errorKind?: LlmErrorKind, errorDetail?: string): void => {
       if (ended) return
       ended = true
-      run.emit({ chatId, type: 'turn_end', ok, costUsd: null, ...(ok ? {} : { error, errorKind }) })
+      run.emit({ chatId, type: 'turn_end', ok, costUsd: null, ...(ok ? {} : { error, errorKind, ...(errorDetail ? { errorDetail } : {}) }) })
     }
     try {
       for (let step = 0; step < MAX_STEPS && !run.stopped; step++) {
         const r = await this.call(run)
         if (run.stopped) return
-        if ('error' in r) return end(false, r.error, r.kind)
+        if ('error' in r) return end(false, r.error, r.kind, r.detail)
         run.history.push({ role: 'model', parts: r.parts })
         const calls = r.parts.filter((p) => p.functionCall)
         if (!calls.length) return end(true)
@@ -211,7 +212,7 @@ export class GeminiAgentHost {
   }
 
   /** One model call: streams the text to the app and returns the model's parts. */
-  private async call(run: Run): Promise<{ parts: GeminiPart[] } | { error: string; kind: LlmErrorKind }> {
+  private async call(run: Run): Promise<{ parts: GeminiPart[] } | { error: string; kind: LlmErrorKind; detail?: string }> {
     const chatId = run.req.chatId
     const ctl = new AbortController()
     run.ctl = ctl
@@ -240,15 +241,17 @@ export class GeminiAgentHost {
         signal: ctl.signal
       })
       if (!res.ok) {
-        const e = geminiError(res.status, await res.text().catch(() => ''))
+        const e = geminiError(res.status, await res.text().catch(() => ''), res.headers)
         log(false)
-        return { error: e.message, kind: e.kind }
+        return { error: e.message, kind: e.kind, detail: e.detail }
       }
       const parts: GeminiPart[] = []
       const blockId = `g${++this.calls}`
       let writing = false
       let blocked: string | null = null
+      let failure: ReturnType<typeof geminiStreamError> = null
       for await (const ev of sseJson(res.body)) {
+        failure = failure ?? geminiStreamError(ev)
         const c = chunkParts(ev)
         if (c.blocked) blocked = c.blocked
         if (c.usage) usage = c.usage
@@ -264,13 +267,14 @@ export class GeminiAgentHost {
           }
         }
       }
-      log(!blocked, parts)
+      log(!blocked && !failure, parts)
+      if (failure) return { error: failure.message, kind: failure.kind, detail: failure.detail }
       if (blocked) return { error: `Gemini blocked the request (${blocked}).`, kind: 'invalid' }
       return { parts: mergeParts(parts) }
     } catch (e) {
       if (ctl.signal.aborted) return { error: 'Stopped', kind: 'cancelled' }
       log(false)
-      return { error: `Could not reach Gemini: ${String((e as Error)?.message ?? e)}`, kind: 'other' }
+      return { error: `Could not reach Gemini: ${String((e as Error)?.message ?? e)}`, kind: 'other', detail: thrownDetail(e) }
     } finally {
       run.ctl = null
     }

@@ -1,11 +1,11 @@
 // Courses that are not open keep building: new files in their watched folders are added, queued materials are read
 // and mapped, and their online problem sets get their topics. One course at a time, one model call at a time, next
 // to whatever the open course does. A course that is opened is let go first, so only one side ever writes its files.
-import { buildCourse, emptyExtension, newMaterial, reclassifyMaterials, removeMaterial } from '@shared/courseMap'
+import { buildCourse, emptyExtension, newMaterial, reclassifyMaterials, removeMaterial, sortForReading } from '@shared/courseMap'
 import { normalizePrep } from '@shared/exam'
 import type { Backend, Course, CourseExtension, ExamPrep, FolderFile, Material, MaterialsFile } from '@shared/types'
 import { nowIso, uid } from '@shared/util'
-import { mapTasks, notebookTasks, runQueue, withNotebooks, type CourseHost, type MaterialJob } from '@shared/courseWork'
+import { mapTasks, notebookTasks, reviewPrerequisites, runQueue, withNotebooks, type CourseHost, type MaterialJob } from '@shared/courseWork'
 import { MaterialLibrary } from './script'
 import { createStore, type Store } from './store'
 
@@ -153,9 +153,7 @@ export class BackgroundWork {
         const fresh = all.filter((f) => /\.(pdf|ipynb)$/i.test(f.name) && !have.has(f.path) && !ignored.includes(f.path))
         if (fresh.length) {
           const now = nowIso()
-          const added = fresh
-            .sort((a: FolderFile, b: FolderFile) => a.rel.localeCompare(b.rel, undefined, { numeric: true }))
-            .map((f) => newMaterial({ path: f.path, name: f.name, rel: f.rel, size: f.size, mtimeMs: f.mtimeMs }, uid('m_'), now))
+          const added = sortForReading(fresh).map((f) => newMaterial({ path: f.path, name: f.name, rel: f.rel, size: f.size, mtimeMs: f.mtimeMs }, uid('m_'), now))
           items = [...items, ...added]
           dirty = true
           say(`added ${added.length} new file${added.length === 1 ? '' : 's'} from the course folder.`)
@@ -207,7 +205,7 @@ export class BackgroundWork {
       await host.script.load(items)
       await runQueue(backend, host)
       this.job.set(null)
-    }
+    } else await reviewPrerequisites(backend, host)
     if (!alive()) return
 
     // 3. the topics of its online problem sets, against the map as it is now

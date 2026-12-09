@@ -476,7 +476,8 @@ export function applyMapDelta(ext: CourseExtension, base: Course, delta: MapDelt
     chapters: [...ext.chapters, ...delta.chapters.filter((c) => !ext.chapters.some((x) => x.number === c.number) && !base.chapters.some((x) => x.number === c.number))],
     concepts: [...ext.concepts, ...delta.concepts.filter((c) => !baseIds.has(c.id) && !ext.concepts.some((x) => x.id === c.id))],
     patches: { ...ext.patches },
-    ...(ext.done ? { done: { ...ext.done } } : {})
+    ...(ext.done ? { done: { ...ext.done } } : {}),
+    ...(ext.prereqsFor ? { prereqsFor: ext.prereqsFor } : {})
   }
   const linked = new Set<string>()
   const addTo = (id: string, field: 'sources' | 'exercises', src: ConceptSource): void => {
@@ -518,18 +519,70 @@ export function removeMaterial(ext: CourseExtension, materialId: string, keep: (
   const used = new Set(concepts.map((c) => c.chapter))
   const chapters = ext.chapters.filter((c) => used.has(c.number))
   const done = Object.fromEntries(Object.entries(ext.done ?? {}).filter(([id]) => id !== materialId))
-  return { version: 1, chapters, concepts, patches, ...(Object.keys(done).length ? { done } : {}) }
+  return { version: 1, chapters, concepts, patches, ...(Object.keys(done).length ? { done } : {}), ...(ext.prereqsFor ? { prereqsFor: ext.prereqsFor } : {}) }
+}
+
+// ---------------------------------------------------------------- reading order
+// A concept can only name prerequisites that are already in the map, so materials are mapped in the order the course
+// teaches them: lecture 2 before lecture 7, whatever the files are called. Sorting by file name alone put
+// "2026_Lecture_7.pdf" before "IToN Lecture 2.pdf" and "Slide_Intro.pdf", and the basics then came in last, with
+// nothing building on them.
+
+const YEAR = /^(19|20)\d\d$/
+const SEQ_WORDS =
+  'lecture|lec|vorlesung|vl|week|woche|session|chapter|kapitel|chap|lesson|unit|module|topic|serie|series|sheet|blatt|exercises?|uebung|übung|assignment|homework|hw|ps|quiz|lab|tutorial|handout|slides?|notebook|nb'
+const INTRO = /intro|einf(ü|ue)hrung|overview|übersicht|uebersicht|grundlagen|basics|foundations|preliminar|organi[sz]ation|welcome|kickoff|kick-off/i
+
+/**
+ * Where a file sits in the course, from its name: the lecture, week, session or sheet number ("2026_Lecture_5" → 5,
+ * "IToN Lecture 2 - FS2026" → 2, "lecture10" → 10, "04-Pointers" → 4, "Teil2" → 2), 0 for an introduction without a
+ * number ("Slide_IntroNI"), null when the name says nothing. Years (2026, FS2026) are not positions.
+ */
+export function sequenceNumber(fileName: string): number | null {
+  const base = fileName.replace(/\.[a-z0-9]+$/i, '')
+  const num = (x: string | undefined): number | null => (x && !YEAR.test(x) && x.length <= 3 ? Number(x) : null)
+  // a number right after a word for a course unit
+  const kw = new RegExp(`(?:^|[^a-z])(?:${SEQ_WORDS})[\\s_.\\-]*0*(\\d+)(?!\\d)`, 'i').exec(base)
+  if (kw && num(kw[1]) !== null) return num(kw[1])
+  // a leading number ("04-Pointers", "7_population_part_3")
+  const lead = /^\s*(\d+)(?!\d)/.exec(base)
+  if (lead && num(lead[1]) !== null) return num(lead[1])
+  // "Teil2", "part 3"
+  const part = /(?:teil|part)[\s_.\-]*0*(\d+)(?!\d)/i.exec(base)
+  if (part && num(part[1]) !== null) return num(part[1])
+  for (const m of base.matchAll(/\d+/g)) if (num(m[0]) !== null) return num(m[0])
+  return INTRO.test(base) ? 0 : null
 }
 
 /**
- * Materials ready to build a course map again from scratch: in reading order (script and slides first, so problem
- * sets and exams link into concepts that exist; by file name within a kind), every file queued with what it added
- * before forgotten. Files the learner skipped stay skipped; the built-in script is never re-read.
+ * The order materials are read and mapped in: scripts and slides first (problem sets and exams link into the concepts
+ * they introduce), within a kind by position in the course (see sequenceNumber; files without one after those with
+ * one), then by name.
+ */
+export function readingOrder(a: Pick<Material, 'kind' | 'fileName'>, b: Pick<Material, 'kind' | 'fileName'>): number {
+  const rank = (m: Pick<Material, 'kind'>): number => MATERIAL_KINDS.indexOf(m.kind)
+  const seq = (m: Pick<Material, 'fileName'>): number => sequenceNumber(m.fileName) ?? Infinity
+  return rank(a) - rank(b) || seq(a) - seq(b) || a.fileName.localeCompare(b.fileName, undefined, { numeric: true })
+}
+
+/** New files in reading order (see readingOrder), as they are added to a course. */
+export function sortForReading<T extends { name: string; rel: string }>(files: T[]): T[] {
+  const key = (f: T): Pick<Material, 'kind' | 'fileName'> => ({ kind: inferKind(f.name, f.rel), fileName: f.name })
+  return [...files].sort((a, b) => readingOrder(key(a), key(b)) || a.rel.localeCompare(b.rel, undefined, { numeric: true }))
+}
+
+/** The queued material to map next: the first in reading order. */
+export function nextQueued(items: Material[]): Material | null {
+  return items.filter((m) => m.status === 'queued').sort(readingOrder)[0] ?? null
+}
+
+/**
+ * Materials ready to build a course map again from scratch: in reading order (see readingOrder), every file queued
+ * with what it added before forgotten. Files the learner skipped stay skipped; the built-in script is never re-read.
  */
 export function requeueAll(items: Material[], builtin: boolean): Material[] {
-  const rank = (m: Material): number => MATERIAL_KINDS.indexOf(m.kind)
   return [...items]
-    .sort((a, b) => rank(a) - rank(b) || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }))
+    .sort(readingOrder)
     .map((m) =>
       m.status === 'skipped' || (builtin && m.id === 'script')
         ? m

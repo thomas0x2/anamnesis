@@ -1,7 +1,8 @@
 // The work that builds a course from its materials: reading and mapping PDFs, and mapping the topics of online
 // problem sets. It runs on a CourseHost, so the same code serves the course on screen (backed by the app's stores)
 // and the courses that are not open (backed by their files, see background.ts).
-import { applyMapDelta, buildMapPrompt, chunkPages, fakeMapOutput, mapSchema, MAP_SYSTEM, markParts, nextOffset, normalizeMapOutput, partsDone } from './courseMap'
+import { applyMapDelta, buildMapPrompt, chunkPages, fakeMapOutput, mapSchema, MAP_SYSTEM, markParts, nextOffset, nextQueued, normalizeMapOutput, partsDone } from './courseMap'
+import { applyPrereqReview, buildPrereqPrompt, fakePrereqReview, needsPrereqReview, PREREQ_SYSTEM, prereqSchema, prereqStamp } from './prereqReview'
 import { generateWithRetry } from './retry'
 import { applyTaskMap, buildTaskMapPrompt, fakeTaskMap, normalizeTaskMap, TASK_BATCH, TASK_MAP_SYSTEM, taskMapSchema, tasksToMap } from './taskMap'
 import { guessConcepts } from './codeExpert'
@@ -157,8 +158,8 @@ export async function runMaterial(backend: Backend, host: CourseHost, m0: Materi
 export async function runQueue(backend: Backend, host: CourseHost): Promise<void> {
   for (;;) {
     if (!host.alive()) return
-    const m = host.materials().find((x) => x.status === 'queued')
-    if (!m) return
+    const m = nextQueued(host.materials())
+    if (!m) break
     host.onStart?.(m.id)
     await runMaterial(backend, host, m).catch((e) => {
       if (!host.alive()) return
@@ -169,6 +170,42 @@ export async function runQueue(backend: Backend, host: CourseHost): Promise<void
     host.setJob(null)
     await host.saveMaterials()
   }
+  // the map is complete for now: add the prerequisite links the build could not (see prereqReview.ts)
+  await reviewPrerequisites(backend, host)
+}
+
+/** when a course's last prerequisite review failed, so a failing call is not repeated on every queue run */
+const reviewFailedAt = new Map<string, number>()
+const REVIEW_RETRY_MS = 15 * 60_000
+
+/**
+ * Have the AI add the prerequisite links the map is missing (see prereqReview.ts), once per change of the map.
+ * Returns how many links it added; null when nothing was due or the call failed.
+ */
+export async function reviewPrerequisites(backend: Backend, host: CourseHost): Promise<number | null> {
+  if (!host.alive()) return null
+  const course = host.course()
+  if (!needsPrereqReview(course, host.ext())) return null
+  if (Date.now() - (reviewFailedAt.get(host.courseId) ?? 0) < REVIEW_RETRY_MS) return null
+  host.setJob({ materialId: '', phase: 'mapping', progress: 1, label: 'Checking prerequisites across the map' })
+  const r = await generateWithRetry(
+    backend,
+    () => ({ id: uid('prq_'), kind: 'map', system: PREREQ_SYSTEM, prompt: buildPrereqPrompt(course), schema: prereqSchema, effort: 'medium', timeoutSec: 600, meta: { fake: fakePrereqReview() } }),
+    { alive: () => host.alive(), online, maxAttempts: 2, onRequest: (id) => host.setRequest(id), onWait: () => host.setRequest(null) }
+  )
+  host.setRequest(null)
+  if (!host.alive()) return null
+  host.setJob(null)
+  if (!r.ok) {
+    reviewFailedAt.set(host.courseId, Date.now())
+    return null
+  }
+  reviewFailedAt.delete(host.courseId)
+  // the map may have changed meanwhile (a material removed): apply to what is there now, stamped with what was reviewed
+  const out = applyPrereqReview(host.ext(), host.course(), r.data, prereqStamp(course))
+  await host.setExt(out.ext)
+  if (out.added) host.toast(`Linked ${out.added} missing prerequisite${out.added === 1 ? '' : 's'} across the map.`)
+  return out.added
 }
 
 /**

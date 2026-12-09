@@ -946,11 +946,637 @@
     el('div', 'k-text', this.body).textContent = s === undefined || s === null ? '' : String(s)
     return this
   }
+  // ---------------------------------------------------------------- 3-D
+  /**
+   * A 3-D view: a box with axes in data coordinates (z up), projected with mild perspective. The learner
+   * drags it to turn it (double-click resets). Shapes are cut into small pieces and drawn back to front,
+   * which is enough for surfaces, planes, curves, vectors and point clouds of the size a demo uses.
+   */
+  var RAMP = ['#4a5bb0', '#2a9690', '#7cc46a', '#f5dc62']
+  var BG = [11, 11, 11]
+  function rgb(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex))
+    if (!m) return [200, 200, 200]
+    var n = parseInt(m[1], 16)
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  }
+  function mix(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+  }
+  function css(c) {
+    return 'rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ')'
+  }
+  function ramp(t) {
+    t = clamp(finite(t) ? t : 0, 0, 1) * (RAMP.length - 1)
+    var i = Math.min(RAMP.length - 2, Math.floor(t))
+    return mix(rgb(RAMP[i]), rgb(RAMP[i + 1]), t - i)
+  }
+  /** One point as [x, y, z]: also takes { x, y, z }; a missing z is 0. */
+  function p3(p) {
+    if (Array.isArray(p)) return [Number(p[0]), Number(p[1]), p.length > 2 ? Number(p[2]) : 0]
+    if (p && typeof p === 'object') return [Number(p.x), Number(p.y), p.z !== undefined ? Number(p.z) : 0]
+    return null
+  }
+  /** Points as [[x, y, z], ...]: also takes { x, y, z } objects, [xs, ys, zs] columns and { x: [...], y: [...], z: [...] }. */
+  function points3(pts) {
+    if (pts && !Array.isArray(pts) && Array.isArray(pts.x) && Array.isArray(pts.y)) pts = [pts.x, pts.y, pts.z || pts.x.map(function () { return 0 })]
+    var a = list(pts)
+    if (a.length === 3 && Array.isArray(a[0]) && Array.isArray(a[1]) && Array.isArray(a[2]) && a[0].length === a[1].length && a[0].length === a[2].length && a[0].length !== 3)
+      a = a[0].map(function (x, i) {
+        return [x, a[1][i], a[2][i]]
+      })
+    else if (a.length && typeof a[0] === 'number') a = [a]
+    return a.map(p3).filter(function (p) {
+      return p !== null
+    })
+  }
+  function sub3(a, b) {
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  }
+  function cross3(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  }
+  function dot3(a, b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  }
+  function norm3(a) {
+    var l = Math.hypot(a[0], a[1], a[2])
+    return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]
+  }
+  function call3(f, a, b) {
+    try {
+      return f(a, b)
+    } catch (e) {
+      // a pole is fine (NaN); a mistake in the code is not
+      if (e instanceof ReferenceError || e instanceof TypeError || e instanceof SyntaxError) throw e
+      return NaN
+    }
+  }
+
+  function Space(opts) {
+    this.o = opts || {}
+    this.node = el('div', 'k-view k-space')
+    if (this.o.title) el('div', 'k-view-title', this.node).textContent = this.o.title
+    this.legendEl = el('div', 'k-legend', this.node)
+    this.svg = sv('svg', { class: 'k-svg k-svg3' }, this.node)
+    this.list = []
+    this.handles = []
+    this.cam = this._home()
+    this.id = 'k' + Math.random().toString(36).slice(2, 8)
+  }
+  var S3 = Space.prototype
+  S3._home = function () {
+    return { yaw: finite(this.o.yaw) ? this.o.yaw : -55, pitch: finite(this.o.pitch) ? clamp(this.o.pitch, -89, 89) : 22 }
+  }
+  S3._push = P._push
+  S3.set = P.set
+  S3.points = function (pts, o) {
+    return this._push('points', points3(pts), o)
+  }
+  S3.path = function (pts, o) {
+    return this._push('path', points3(pts), o)
+  }
+  S3.curve = function (g, t0, t1, o) {
+    o = o || {}
+    var n = clamp(Math.round(o.n || 240), 2, 2000)
+    var pts = []
+    for (var i = 0; i <= n; i++) pts.push(g(t0 + ((t1 - t0) * i) / n))
+    return this._push('path', points3(pts), o)
+  }
+  // line(a, b) with a, b = [x, y, z]; also line(x1, y1, z1, x2, y2, z2)
+  function twoPoints(args) {
+    if (typeof args[0] === 'number' && args.length >= 6) return { a: [args[0], args[1], args[2]], b: [args[3], args[4], args[5]], o: args[6] }
+    return { a: p3(args[0]) || [0, 0, 0], b: p3(args[1]) || [0, 0, 0], o: args[2] }
+  }
+  S3.line = function () {
+    var t = twoPoints(arguments)
+    return this._push('segment', [t.a, t.b], t.o)
+  }
+  S3.arrow = function () {
+    var t = twoPoints(arguments)
+    return this._push('segment', [t.a, t.b], Object.assign({}, t.o || {}, { head: true }))
+  }
+  S3.vector = function (v, o) {
+    o = o || {}
+    var from = p3(o.from) || [0, 0, 0]
+    v = p3(v) || [0, 0, 0]
+    return this._push('segment', [from, [from[0] + v[0], from[1] + v[1], from[2] + v[2]]], Object.assign({}, o, { head: true }))
+  }
+  S3.surface = function (f, o) {
+    return this._push('surface', f, o)
+  }
+  S3.param = function (F, u0, u1, v0, v1, o) {
+    return this._push('param', { F: F, u: [u0, u1], v: [v0, v1] }, o)
+  }
+  // plane(normal, d, o): normal · (x, y, z) = d; or plane({ normal, point }) / plane({ normal, d })
+  S3.plane = function (n, d, o) {
+    if (n && typeof n === 'object' && !Array.isArray(n) && n.normal) {
+      o = d
+      var nn = p3(n.normal)
+      d = n.point ? dot3(nn, p3(n.point)) : Number(n.d || 0)
+      n = nn
+    } else n = p3(n)
+    if (d && typeof d === 'object' && !Array.isArray(d)) {
+      o = d
+      d = 0
+    } else if (Array.isArray(d)) d = dot3(n, p3(d))
+    return this._push('plane', { n: n || [0, 0, 1], d: Number(d) || 0 }, o)
+  }
+  S3.text = function (p, s, o) {
+    if (typeof p === 'number') {
+      var a = arguments
+      return this._push('text', [[a[0], a[1], a[2]], String(a[3])], a[4])
+    }
+    return this._push('text', [p3(p) || [0, 0, 0], String(s)], o)
+  }
+
+  S3._render = function (width) {
+    this._w = width
+    var o = this.o
+    var self = this
+    var svg = this.svg
+    while (svg.firstChild) svg.removeChild(svg.firstChild)
+    var height = clamp(o.height || 360, 160, 720)
+    svg.setAttribute('width', width)
+    svg.setAttribute('height', height)
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height)
+
+    // ranges: x and y from everything drawn (surfaces over their domain), then z from the sampled surfaces
+    var cs = [[], [], []]
+    var add = function (p) {
+      cs[0].push(p[0])
+      cs[1].push(p[1])
+      cs[2].push(p[2])
+    }
+    this.list.forEach(function (it) {
+      var d = it.data
+      if (it.kind === 'points' || it.kind === 'path') d.forEach(add)
+      else if (it.kind === 'segment') d.forEach(add)
+      else if (it.kind === 'text') add(d[0])
+      else if (it.kind === 'surface') {
+        var dx = list(it.o.x)
+        var dy = list(it.o.y)
+        if (dx.length === 2) cs[0].push(Number(dx[0]), Number(dx[1]))
+        if (dy.length === 2) cs[1].push(Number(dy[0]), Number(dy[1]))
+      }
+    })
+    var rng = function (k, vals) {
+      var lo = o[k + 'Min']
+      var hi = o[k + 'Max']
+      if (!finite(lo) || !finite(hi)) {
+        var r = vals.filter(finite).length ? autoRange(vals, false) : [-1, 1]
+        if (!finite(lo)) lo = r[0]
+        if (!finite(hi)) hi = r[1]
+      }
+      if (!(hi > lo)) hi = lo + 1
+      return [lo, hi]
+    }
+    var xr = rng('x', cs[0])
+    var yr = rng('y', cs[1])
+    // sample surfaces and parametric surfaces now that x and y are known
+    var meshes = {}
+    this.list.forEach(function (it) {
+      var n = clamp(Math.round(it.o.n || 26), 4, 70)
+      var grid = []
+      if (it.kind === 'surface') {
+        var dx = list(it.o.x).length === 2 ? list(it.o.x).map(Number) : xr
+        var dy = list(it.o.y).length === 2 ? list(it.o.y).map(Number) : yr
+        for (var i = 0; i <= n; i++) {
+          var row = []
+          for (var j = 0; j <= n; j++) {
+            var x = dx[0] + ((dx[1] - dx[0]) * i) / n
+            var y = dy[0] + ((dy[1] - dy[0]) * j) / n
+            var z = Number(call3(it.data, x, y))
+            row.push([x, y, z])
+            if (finite(z)) cs[2].push(z)
+          }
+          grid.push(row)
+        }
+      } else if (it.kind === 'param') {
+        var u = it.data.u
+        var v = it.data.v
+        for (var a = 0; a <= n; a++) {
+          var r2 = []
+          for (var b = 0; b <= n; b++) {
+            var q = p3(call3(it.data.F, u[0] + ((u[1] - u[0]) * a) / n, v[0] + ((v[1] - v[0]) * b) / n)) || [NaN, NaN, NaN]
+            r2.push(q)
+            if (q.every(finite)) {
+              add(q)
+            }
+          }
+          grid.push(r2)
+        }
+      } else return
+      meshes[it.i] = { grid: grid, n: n }
+    })
+    // a parametric surface can reach past the x and y range found so far
+    if (!finite(o.xMin) || !finite(o.xMax)) xr = rng('x', cs[0])
+    if (!finite(o.yMin) || !finite(o.yMax)) yr = rng('y', cs[1])
+    var zr = rng('z', cs[2])
+    var R = [xr, yr, zr]
+    var half = R.map(function (r) {
+      return (r[1] - r[0]) / 2
+    })
+    if (o.equal) {
+      var hm = Math.max(half[0], half[1], half[2])
+      half = [hm, hm, hm]
+    }
+    var mid = R.map(function (r) {
+      return (r[0] + r[1]) / 2
+    })
+    // normalized box coordinates: the box is [-1, 1]^3 (smaller along an axis when equal)
+    var N = function (p) {
+      return [(p[0] - mid[0]) / half[0], (p[1] - mid[1]) / half[1], (p[2] - mid[2]) / half[2]]
+    }
+    var B = R.map(function (r, k) {
+      return (r[1] - mid[k]) / half[k]
+    })
+
+    var yaw = this.cam.yaw * (Math.PI / 180)
+    var pitch = this.cam.pitch * (Math.PI / 180)
+    var cy = Math.cos(yaw)
+    var sy = Math.sin(yaw)
+    var ce = Math.cos(pitch)
+    var se = Math.sin(pitch)
+    var D = 7
+    var radius = Math.hypot(B[0], B[1], B[2])
+    var scale = (Math.min(width - 90, height - 40) / 2 / (radius * 0.86)) * ((D - radius * 0.7) / D)
+    var ox = width / 2
+    var oy = height / 2 + 4
+    // camera space: right, up, toward the viewer
+    var cam = function (n) {
+      var x1 = n[0] * cy - n[1] * sy
+      var y1 = n[0] * sy + n[1] * cy
+      return [x1, y1 * se + n[2] * ce, -y1 * ce + n[2] * se]
+    }
+    var proj = function (n) {
+      var c = cam(n)
+      var f = D / (D - c[2])
+      return [ox + scale * f * c[0], oy - scale * f * c[1], c[2], f]
+    }
+    var P3 = function (p) {
+      return proj(N(p))
+    }
+    var ok = function (q) {
+      return finite(q[0]) && finite(q[1])
+    }
+
+    // the box: the three faces behind the data get a grid, the edges in front get the ticks
+    var axes = o.axes !== false
+    var back = [cam([1, 0, 0])[2] > 0 ? -B[0] : B[0], cam([0, 1, 0])[2] > 0 ? -B[1] : B[1], cam([0, 0, 1])[2] > 0 ? -B[2] : B[2]]
+    var front = [-back[0], -back[1], -back[2]]
+    var gridG = sv('g', { class: 'k-grid' }, svg)
+    var seg2 = function (a, b, cls, g) {
+      var pa = proj(a)
+      var pb = proj(b)
+      sv('line', { x1: pa[0].toFixed(1), y1: pa[1].toFixed(1), x2: pb[0].toFixed(1), y2: pb[1].toFixed(1), class: cls }, g)
+    }
+    var ticks = R.map(function (r) {
+      return niceTicks(r[0], r[1], 4).filter(function (t) {
+        return t >= r[0] - 1e-9 && t <= r[1] + 1e-9
+      })
+    })
+    var nt = function (k, t) {
+      return (t - mid[k]) / half[k]
+    }
+    if (axes) {
+      // grid lines on each back face, for the two axes in that face
+      ;[0, 1, 2].forEach(function (k) {
+        var others = [0, 1, 2].filter(function (j) {
+          return j !== k
+        })
+        others.forEach(function (j, idx) {
+          var l = others[1 - idx]
+          ticks[j].forEach(function (t) {
+            var a = [0, 0, 0]
+            var b = [0, 0, 0]
+            a[k] = b[k] = back[k]
+            a[j] = b[j] = nt(j, t)
+            a[l] = -B[l]
+            b[l] = B[l]
+            seg2(a, b, null, gridG)
+          })
+        })
+        // the face's outline
+        var c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (s) {
+          var p = [0, 0, 0]
+          p[k] = back[k]
+          p[others[0]] = s[0] * B[others[0]]
+          p[others[1]] = s[1] * B[others[1]]
+          return p
+        })
+        for (var e = 0; e < 4; e++) seg2(c[e], c[(e + 1) % 4], 'k-base', svg)
+      })
+      // ticks: x along the floor edge in front, y along the other floor edge in front, z up a side edge
+      var cen = proj([0, back[2], 0])
+      var placed = []
+      // a label pushed out from the middle of the floor; skipped when it would sit on one already placed
+      var label = function (at, text, cls, push) {
+        var p = proj(at)
+        var dx = p[0] - cen[0]
+        var dy = p[1] - cen[1]
+        var l = Math.hypot(dx, dy) || 1
+        var tx = p[0] + (dx / l) * push
+        var ty = p[1] + (dy / l) * push + 4
+        var anchor = Math.abs(dx / l) < 0.35 ? 'middle' : dx > 0 ? 'start' : 'end'
+        var tw = String(text).length * 6.4 + 4
+        var left = anchor === 'start' ? tx : anchor === 'end' ? tx - tw : tx - tw / 2
+        var box = [left, ty - 11, left + tw, ty + 3]
+        if (placed.some(function (b) { return box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3] })) return
+        placed.push(box)
+        sv('text', { x: tx.toFixed(1), y: ty.toFixed(1), 'text-anchor': anchor, class: cls }, svg).textContent = text
+      }
+      var names = [o.xLabel || 'x', o.yLabel || 'y', o.zLabel || 'z']
+      var edgeAt = function (k, v) {
+        var p = [0, 0, 0]
+        p[k] = v
+        if (k === 0) {
+          p[1] = front[1]
+          p[2] = back[2]
+        } else if (k === 1) {
+          p[0] = front[0]
+          p[2] = back[2]
+        } else {
+          // the vertical edge that sits at the side of the picture
+          var c1 = proj([front[0], back[1], 0])
+          var c2 = proj([back[0], front[1], 0])
+          if (Math.abs(c1[0] - ox) >= Math.abs(c2[0] - ox)) {
+            p[0] = front[0]
+            p[1] = back[1]
+          } else {
+            p[0] = back[0]
+            p[1] = front[1]
+          }
+        }
+        return p
+      }
+      ;[0, 1, 2].forEach(function (k) {
+        label(edgeAt(k, 0), names[k], 'k-axis-label', 34)
+      })
+      ;[0, 1, 2].forEach(function (k) {
+        ticks[k].forEach(function (t) {
+          label(edgeAt(k, nt(k, t)), fmt(t), 'k-tick', 12)
+        })
+      })
+    }
+
+    // the data, cut into pieces and painted far to near
+    var items = []
+    var legend = []
+    var series = 0
+    var lit = norm3([-0.35, 0.55, 0.75])
+    var hairline = function (a, b, c, wdt, o2, pieces) {
+      // a line cut into pieces so it sorts correctly against surfaces
+      for (var s = 0; s < pieces; s++) {
+        var p = [a[0] + ((b[0] - a[0]) * s) / pieces, a[1] + ((b[1] - a[1]) * s) / pieces, a[2] + ((b[2] - a[2]) * s) / pieces]
+        var q = [a[0] + ((b[0] - a[0]) * (s + 1)) / pieces, a[1] + ((b[1] - a[1]) * (s + 1)) / pieces, a[2] + ((b[2] - a[2]) * (s + 1)) / pieces]
+        var pp = proj(p)
+        var pq = proj(q)
+        if (ok(pp) && ok(pq)) items.push({ t: 'seg', z: (pp[2] + pq[2]) / 2, a: pp, b: pq, c: c, w: wdt, o: o2 })
+      }
+    }
+    var face = function (ns, fillRgb, o2, edge) {
+      var ps = ns.map(proj)
+      if (!ps.every(ok)) return
+      var z = 0
+      ps.forEach(function (q) {
+        z += q[2]
+      })
+      // shade by how squarely the face looks at the light
+      var cn = norm3(cross3(sub3(cam(ns[2]), cam(ns[0])), sub3(cam(ns[ns.length - 1]), cam(ns[1]))))
+      var shade = 0.42 + 0.58 * Math.abs(dot3(cn, lit))
+      items.push({ t: 'face', z: z / ps.length, ps: ps, fill: css(mix(BG, fillRgb, shade)), o: o2, edge: edge })
+    }
+    this.list.forEach(function (it) {
+      var d = it.data
+      var o2 = it.o || {}
+      var auto = o2.color === undefined
+      var c = color(o2.color, series)
+      var op = o2.opacity
+      switch (it.kind) {
+        case 'points':
+          d.forEach(function (p) {
+            var q = P3(p)
+            if (ok(q)) items.push({ t: 'dot', z: q[2] + 0.03, a: q, c: c, r: (o2.r || 3.5) * q[3], o: o2 })
+          })
+          break
+        case 'path':
+          for (var i = 1; i < d.length; i++) {
+            var a = P3(d[i - 1])
+            var b = P3(d[i])
+            if (ok(a) && ok(b)) items.push({ t: 'seg', z: (a[2] + b[2]) / 2, a: a, b: b, c: c, w: o2.width || 2, o: o2 })
+          }
+          break
+        case 'segment': {
+          var na = N(d[0])
+          var nb = N(d[1])
+          hairline(na, nb, c, o2.width || 2, o2, 10)
+          if (o2.head) {
+            var pa = proj(na)
+            var pb = proj(nb)
+            if (ok(pa) && ok(pb)) items.push({ t: 'head', z: pb[2] + 0.02, a: pa, b: pb, c: c, w: o2.width || 2 })
+          }
+          break
+        }
+        case 'surface':
+        case 'param': {
+          var m = meshes[it.i]
+          var g = m.grid
+          var lo = Infinity
+          var hi = -Infinity
+          g.forEach(function (row) {
+            row.forEach(function (q) {
+              if (finite(q[2])) {
+                lo = Math.min(lo, q[2])
+                hi = Math.max(hi, q[2])
+              }
+            })
+          })
+          var byZ = o2.colorBy === 'z' || o2.colorBy === 'height' || (o2.colorBy === undefined && it.kind === 'surface' && auto)
+          var base = rgb(c)
+          var inside = function (q) {
+            return q.every(finite) && q[2] >= zr[0] - 1e-9 && q[2] <= zr[1] + 1e-9
+          }
+          for (var a2 = 0; a2 < m.n; a2++)
+            for (var b2 = 0; b2 < m.n; b2++) {
+              var qs = [g[a2][b2], g[a2 + 1][b2], g[a2 + 1][b2 + 1], g[a2][b2 + 1]]
+              if (!qs.every(inside)) continue
+              var zm = (qs[0][2] + qs[1][2] + qs[2][2] + qs[3][2]) / 4
+              face(qs.map(N), byZ ? ramp(hi > lo ? (zm - lo) / (hi - lo) : 0.5) : base, o2, o2.wire !== false)
+            }
+          break
+        }
+        case 'plane': {
+          // the plane cut to the box: where it crosses the box's edges, in order around it
+          var nrm = d.n
+          var corners = []
+          for (var ci = 0; ci < 8; ci++) corners.push([R[0][ci & 1], R[1][(ci >> 1) & 1], R[2][(ci >> 2) & 1]])
+          var cuts = []
+          for (var e1 = 0; e1 < 8; e1++)
+            for (var e2 = e1 + 1; e2 < 8; e2++) {
+              var diff = e1 ^ e2
+              if (diff !== 1 && diff !== 2 && diff !== 4) continue
+              var s1 = dot3(nrm, corners[e1]) - d.d
+              var s2 = dot3(nrm, corners[e2]) - d.d
+              if ((s1 < 0) === (s2 < 0) && s1 !== 0) continue
+              var tt = s1 === s2 ? 0 : s1 / (s1 - s2)
+              var pt = [0, 1, 2].map(function (k) {
+                return corners[e1][k] + (corners[e2][k] - corners[e1][k]) * tt
+              })
+              if (!cuts.some(function (q) { return Math.hypot(q[0] - pt[0], q[1] - pt[1], q[2] - pt[2]) < 1e-9 * (1 + Math.abs(pt[0]) + Math.abs(pt[1]) + Math.abs(pt[2])) })) cuts.push(pt)
+            }
+          if (cuts.length < 3) break
+          var ncuts = cuts.map(N)
+          var ctr = [0, 0, 0]
+          ncuts.forEach(function (q) {
+            ctr = [ctr[0] + q[0] / ncuts.length, ctr[1] + q[1] / ncuts.length, ctr[2] + q[2] / ncuts.length]
+          })
+          var nn = norm3([nrm[0] * half[0], nrm[1] * half[1], nrm[2] * half[2]])
+          var u0 = norm3(sub3(ncuts[0], ctr))
+          var v0 = cross3(nn, u0)
+          ncuts.sort(function (p, q) {
+            return Math.atan2(dot3(sub3(p, ctr), v0), dot3(sub3(p, ctr), u0)) - Math.atan2(dot3(sub3(q, ctr), v0), dot3(sub3(q, ctr), u0))
+          })
+          var pc = rgb(c)
+          var k5 = 6
+          for (var f = 0; f < ncuts.length; f++) {
+            var A = ctr
+            var Bv = ncuts[f]
+            var Cv = ncuts[(f + 1) % ncuts.length]
+            var at = function (i2, j2) {
+              var s = i2 / k5
+              var t2 = j2 / k5
+              return [A[0] + (Bv[0] - A[0]) * s + (Cv[0] - A[0]) * t2, A[1] + (Bv[1] - A[1]) * s + (Cv[1] - A[1]) * t2, A[2] + (Bv[2] - A[2]) * s + (Cv[2] - A[2]) * t2]
+            }
+            for (var i3 = 0; i3 < k5; i3++)
+              for (var j3 = 0; i3 + j3 < k5; j3++) {
+                face([at(i3, j3), at(i3 + 1, j3), at(i3, j3 + 1)], pc, { opacity: op !== undefined ? op : 0.32, plane: true }, false)
+                if (i3 + j3 < k5 - 1) face([at(i3 + 1, j3), at(i3 + 1, j3 + 1), at(i3, j3 + 1)], pc, { opacity: op !== undefined ? op : 0.32, plane: true }, false)
+              }
+            hairline(Bv, Cv, c, 1.2, { opacity: 0.8 }, 8)
+          }
+          break
+        }
+        case 'text': {
+          var tq = P3(d[0])
+          if (ok(tq)) items.push({ t: 'text', z: Infinity, a: tq, s: d[1], c: o2.color !== undefined ? c : null, o: o2 })
+          auto = false
+          break
+        }
+      }
+      if (o2.label && it.kind !== 'text') legend.push({ label: o2.label, c: c, dash: !!o2.dash, dot: it.kind === 'points' })
+      if (auto && it.kind !== 'text') series++
+    })
+    items.sort(function (a, b) {
+      return a.z - b.z
+    })
+    // far things a little dimmer, so a cloud of points reads as depth
+    var fade = function (z) {
+      return clamp(0.55 + 0.45 * ((z + radius) / (2 * radius)), 0.4, 1)
+    }
+    var dataG = sv('g', {}, svg)
+    items.forEach(function (q) {
+      var o2 = q.o || {}
+      if (q.t === 'seg')
+        sv('line', { x1: q.a[0].toFixed(1), y1: q.a[1].toFixed(1), x2: q.b[0].toFixed(1), y2: q.b[1].toFixed(1), stroke: q.c, 'stroke-width': q.w, 'stroke-linecap': 'round', 'stroke-dasharray': o2.dash ? '5 5' : null, opacity: o2.opacity !== undefined ? o2.opacity : null }, dataG)
+      else if (q.t === 'head') arrowPx(dataG, q.a[0], q.a[1], q.b[0], q.b[1], q.c, 0.01, 7 + q.w * 1.5)
+      else if (q.t === 'dot') sv('circle', { cx: q.a[0].toFixed(1), cy: q.a[1].toFixed(1), r: Math.max(1, q.r).toFixed(2), fill: o2.hollow ? '#0b0b0b' : q.c, stroke: q.c, 'stroke-width': 1.2, opacity: (o2.opacity !== undefined ? o2.opacity : 1) * fade(q.z) }, dataG)
+      else if (q.t === 'face')
+        sv(
+          'polygon',
+          {
+            points: q.ps
+              .map(function (p) {
+                return p[0].toFixed(1) + ',' + p[1].toFixed(1)
+              })
+              .join(' '),
+            fill: q.fill,
+            'fill-opacity': o2.opacity !== undefined ? o2.opacity : o2.plane ? 0.32 : 0.92,
+            stroke: q.edge ? '#0b0b0b' : 'none',
+            'stroke-width': q.edge ? 0.6 : null,
+            'stroke-opacity': q.edge ? 0.55 : null,
+            'shape-rendering': o2.plane ? 'crispEdges' : null
+          },
+          dataG
+        )
+      else if (q.t === 'text') sv('text', { x: (q.a[0] + (o2.dx || 0) + 6).toFixed(1), y: (q.a[1] + (o2.dy || 0) - 6).toFixed(1), 'text-anchor': o2.anchor || 'start', class: 'k-label', fill: q.c, 'font-size': o2.size || null }, dataG).textContent = q.s
+    })
+    if (o.hint !== false) sv('text', { x: width - 4, y: height - 4, 'text-anchor': 'end', class: 'k-hint' }, svg).textContent = 'drag to turn'
+
+    // turning: drag rotates the camera (it is not part of the demo state, so draw does not run again)
+    if (!this._bound) {
+      this._bound = true
+      var drag = null
+      svg.addEventListener('pointerdown', function (e) {
+        e.preventDefault()
+        drag = { x: e.clientX, y: e.clientY, yaw: self.cam.yaw, pitch: self.cam.pitch }
+        self._spun = true
+        try {
+          svg.setPointerCapture(e.pointerId)
+        } catch (err) {
+          /* fine */
+        }
+      })
+      svg.addEventListener('pointermove', function (e) {
+        if (!drag) return
+        self.cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.5
+        self.cam.pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.5, -89, 89)
+        self._turn()
+      })
+      var end = function () {
+        drag = null
+      }
+      svg.addEventListener('pointerup', end)
+      svg.addEventListener('pointercancel', end)
+      svg.addEventListener('dblclick', function () {
+        self.cam = self._home()
+        self._turn()
+      })
+      if (o.spin) {
+        var lastT = null
+        var spin = function (ts) {
+          if (self._spun) return
+          if (lastT !== null) {
+            self.cam.yaw += ((ts - lastT) / 1000) * (typeof o.spin === 'number' ? o.spin : 12)
+            self._turn()
+          }
+          lastT = ts
+          requestAnimationFrame(spin)
+        }
+        requestAnimationFrame(spin)
+      }
+    }
+
+    this.legendEl.innerHTML = ''
+    this.legendEl.style.display = legend.length ? '' : 'none'
+    legend.forEach(function (l) {
+      var item = el('span', 'k-legend-item', self.legendEl)
+      var key = el('span', 'k-legend-key' + (l.dash ? ' dashed' : '') + (l.dot ? ' dot' : ''), item)
+      key.style.background = l.dash ? 'none' : l.c
+      key.style.borderColor = l.c
+      el('span', null, item).textContent = l.label
+    })
+  }
+  // redraw this view alone at the last width, once per frame
+  S3._turn = function () {
+    var self = this
+    if (this._turning) return
+    this._turning = true
+    requestAnimationFrame(function () {
+      self._turning = false
+      try {
+        self._render(self._w || 600)
+      } catch (e) {
+        report(e, 'draw')
+      }
+    })
+  }
+
   // A demo with one view hands draw that view, a demo with several an array. Generated code mixes the
   // two up (draw(p, [g]) with one view, g.cells(...) with several), so a single view also behaves as a
   // one-element array ([g] = g, g[0], for...of) and the array forwards view methods to its first view
   // that has them (see viewArg).
-  ;[Plot.prototype, Panel.prototype].forEach(function (proto) {
+  ;[Plot.prototype, Panel.prototype, Space.prototype].forEach(function (proto) {
     proto[Symbol.iterator] = function () {
       var done = false
       var self = this
@@ -983,7 +1609,7 @@
       if (!(k in arr)) arr[k] = named[k]
     })
     var names = {}
-    ;[Plot.prototype, Panel.prototype].forEach(function (proto) {
+    ;[Plot.prototype, Panel.prototype, Space.prototype].forEach(function (proto) {
       Object.keys(proto).forEach(function (k) {
         if (k.charAt(0) !== '_' && typeof proto[k] === 'function' && !(k in arr)) names[k] = true
       })
@@ -1002,7 +1628,7 @@
   // missing ones before the first draw instead of failing with "reading 'cells' of undefined".
   function viewMethods(kind) {
     var out = {}
-    Object.keys(kind === 'panel' ? Panel.prototype : Plot.prototype).forEach(function (k) {
+    Object.keys(kind === 'panel' ? Panel.prototype : kind === 'space' ? Space.prototype : Plot.prototype).forEach(function (k) {
       if (k.charAt(0) !== '_') out[k] = true
     })
     return out
@@ -1104,26 +1730,36 @@
   }
   var PANEL_ONLY = null
   var PLOT_ONLY = null
+  var SPACE_ONLY = null
   function kindOfMethods(src, re) {
     if (!PANEL_ONLY) {
       var pa = viewMethods('panel')
       var pl = viewMethods('plot')
+      var sp = viewMethods('space')
       PANEL_ONLY = {}
       PLOT_ONLY = {}
+      SPACE_ONLY = {}
       Object.keys(pa).forEach(function (k) {
-        if (!pl[k]) PANEL_ONLY[k] = true
+        if (!pl[k] && !sp[k]) PANEL_ONLY[k] = true
       })
       Object.keys(pl).forEach(function (k) {
         if (!pa[k]) PLOT_ONLY[k] = true
+      })
+      Object.keys(sp).forEach(function (k) {
+        if (!pa[k] && !pl[k]) SPACE_ONLY[k] = true
       })
     }
     var m
     var kind = null
     while ((m = re.exec(src))) {
       if (PANEL_ONLY[m[1]]) return 'panel'
+      if (SPACE_ONLY[m[1]]) kind = 'space'
       if (PLOT_ONLY[m[1]] && !kind) kind = 'plot'
     }
     return kind
+  }
+  function kindOf(v) {
+    return v instanceof Panel ? 'panel' : v instanceof Space ? 'space' : 'plot'
   }
   function norm(s) {
     return String(s || '')
@@ -1142,7 +1778,7 @@
     var shape = typeof fn === 'function' ? drawShape(fn) : null
     if (!shape) return named
     var src = shape.src
-    var lastKind = views.length && views[views.length - 1] instanceof Panel ? 'panel' : 'plot'
+    var lastKind = views.length ? kindOf(views[views.length - 1]) : 'plot'
     // draw(p, [a, b, c]) with fewer views
     if (shape.array) {
       shape.array.forEach(function (n, i) {
@@ -1179,10 +1815,10 @@
       }
     }
     var reserved = {}
-    ;['length', 'constructor', 'prototype', 'o', 'node', 'body', 'svg', 'list', 'handles', 'id', 'legendEl'].forEach(function (k) {
+    ;['length', 'constructor', 'prototype', 'o', 'node', 'body', 'svg', 'list', 'handles', 'id', 'legendEl', 'cam'].forEach(function (k) {
       reserved[k] = true
     })
-    Object.keys(viewMethods('panel')).concat(Object.keys(viewMethods('plot'))).forEach(function (k) {
+    Object.keys(viewMethods('panel')).concat(Object.keys(viewMethods('plot')), Object.keys(viewMethods('space'))).forEach(function (k) {
       reserved[k] = true
     })
     Object.getOwnPropertyNames(Array.prototype).forEach(function (k) {
@@ -1193,7 +1829,7 @@
       claimed.push(named[k])
     })
     var fits = function (v, kind) {
-      return !kind || (kind === 'panel') === v instanceof Panel
+      return !kind || kind === kindOf(v)
     }
     wanted.forEach(function (w) {
       if (reserved[w.key] || named[w.key]) return
@@ -1209,7 +1845,7 @@
         views.forEach(function (v) {
           if (!pick && claimed.indexOf(v) < 0 && fits(v, w.kind)) pick = v
         })
-      if (!pick) pick = make(w.kind || (/plot|graph|chart|axes/i.test(w.key) ? 'plot' : 'panel'))
+      if (!pick) pick = make(w.kind || (/3d|space|surface|scene/i.test(w.key) ? 'space' : /plot|graph|chart|axes/i.test(w.key) ? 'plot' : 'panel'))
       claimed.push(pick)
       named[w.key] = pick
     })
@@ -1222,6 +1858,12 @@
   function panel(o) {
     return { kind: 'panel', o: o || {} }
   }
+  function space(o) {
+    return { kind: 'space', o: o || {} }
+  }
+  function isView(v) {
+    return v instanceof Plot || v instanceof Panel || v instanceof Space
+  }
 
   // ---------------------------------------------------------------- the demo
   var mounted = false
@@ -1232,20 +1874,20 @@
     var root = document.getElementById('k-root') || el('div', null, document.body)
     var state = {}
     var params = spec.params || {}
-    var viewSpecs = spec.views || (spec.view ? [spec.view] : spec.plot ? [plot(spec.plot)] : spec.panel ? [panel(spec.panel)] : [plot({})])
+    var viewSpecs = spec.views || (spec.view ? [spec.view] : spec.plot ? [plot(spec.plot)] : spec.space ? [space(spec.space)] : spec.panel ? [panel(spec.panel)] : [plot({})])
     var declared = []
-    if (viewSpecs && typeof viewSpecs === 'object' && !Array.isArray(viewSpecs) && !viewSpecs.kind && !(viewSpecs instanceof Plot) && !(viewSpecs instanceof Panel) && typeof viewSpecs[Symbol.iterator] !== 'function') {
+    if (viewSpecs && typeof viewSpecs === 'object' && !Array.isArray(viewSpecs) && !viewSpecs.kind && !isView(viewSpecs) && typeof viewSpecs[Symbol.iterator] !== 'function') {
       // views: { mem: K.panel(), plot: K.plot() }: keep the names for draw
       declared = Object.keys(viewSpecs)
       viewSpecs = declared.map(function (k) {
         return viewSpecs[k]
       })
-    } else viewSpecs = Array.isArray(viewSpecs) ? viewSpecs : viewSpecs && (viewSpecs.kind || viewSpecs instanceof Plot || viewSpecs instanceof Panel) ? [viewSpecs] : list(viewSpecs)
+    } else viewSpecs = Array.isArray(viewSpecs) ? viewSpecs : viewSpecs && (viewSpecs.kind || isView(viewSpecs)) ? [viewSpecs] : list(viewSpecs)
     if (!viewSpecs.length) viewSpecs = [plot({})]
     var viewsEl = el('div', 'k-views', root)
     var makeView = function (v) {
-      if (v instanceof Plot || v instanceof Panel) v = { kind: v instanceof Panel ? 'panel' : 'plot', o: v.o }
-      var view = v && v.kind === 'panel' ? new Panel(v.o) : new Plot(v && v.kind === 'plot' ? v.o : v)
+      if (isView(v)) v = { kind: kindOf(v), o: v.o }
+      var view = v && v.kind === 'panel' ? new Panel(v.o) : v && v.kind === 'space' ? new Space(v.o) : new Plot(v && v.kind === 'plot' ? v.o : v)
       view._state = state
       view._redraw = schedule
       viewsEl.appendChild(view.node)
@@ -1455,10 +2097,11 @@
     var drawnOnce = false
     function draw() {
       views.forEach(function (v) {
-        if (v instanceof Plot) {
+        if (v instanceof Panel) v._clear()
+        else {
           v.list = []
           v.handles = []
-        } else v._clear()
+        }
       })
       readout.innerHTML = ''
       try {
@@ -1473,7 +2116,7 @@
         var width = viewsEl.clientWidth || document.documentElement.clientWidth || 600
         var each = views.length > 1 && spec.layout !== 'column' ? (width - 16 * (views.length - 1)) / views.length : width
         views.forEach(function (v) {
-          if (v instanceof Plot) v._render(Math.max(160, Math.floor(each)))
+          if (!(v instanceof Panel)) v._render(Math.max(160, Math.floor(each)))
         })
         viewsEl.style.display = ''
       } catch (e) {
@@ -1504,6 +2147,7 @@
     button: button,
     plot: plot,
     panel: panel,
+    space: space,
     fmt: fmt,
     linspace: linspace,
     range: range,

@@ -32,7 +32,7 @@ describe.skipIf(!chromium)('widget kit', () => {
   })
 
   /** Runs widget code the way widget.html does; returns the frame's text, the errors it posted and whether it showed the error box. */
-  async function run(code: string, after?: string): Promise<{ text: string; errors: string[]; failed: boolean }> {
+  async function run(code: string, after?: string, probe?: string): Promise<{ text: string; errors: string[]; failed: boolean; probe?: unknown }> {
     if (!browser) return { text: '', errors: [], failed: false }
     const page = await browser.newPage()
     await page.setContent('<div id="k-root"></div>')
@@ -45,8 +45,8 @@ describe.skipIf(!chromium)('widget kit', () => {
       await page.waitForTimeout(150)
     }
     // a string, not a function: the test project has no DOM types
-    const res = await page.evaluate<{ text: string; errors: string[]; failed: boolean }>(
-      "({ text: document.getElementById('k-root').innerText, errors: window.__errs, failed: !!document.querySelector('.k-error') })"
+    const res = await page.evaluate<{ text: string; errors: string[]; failed: boolean; probe?: unknown }>(
+      "({ text: document.getElementById('k-root').innerText, errors: window.__errs, failed: !!document.querySelector('.k-error'), probe: " + (probe ?? 'null') + ' })'
     )
     await page.close()
     return res
@@ -152,6 +152,86 @@ describe.skipIf(!chromium)('widget kit', () => {
     expect(r.failed).toBe(true)
     expect(r.errors[0]).toMatch(/^in draw: .*undefinedThing/)
     expect(r.text).toContain('This demo could not be drawn')
+  })
+
+  // what a 3-D view drew: how many faces, dots and line pieces
+  const drawn3 =
+    "(() => { const s = document.querySelector('.k-space svg'); return s ? { faces: s.querySelectorAll('polygon').length, dots: s.querySelectorAll('circle').length, lines: s.querySelectorAll('line').length, first: (s.querySelector('polygon, circle') || {}).outerHTML || '' } : null })()"
+  // drags across a 3-D view, as a learner turning it would
+  const turn =
+    "(() => { const s = document.querySelector('.k-space svg'); const r = s.getBoundingClientRect(); const at = (t, x) => s.dispatchEvent(new PointerEvent(t, { clientX: r.left + x, clientY: r.top + 100, pointerId: 1, bubbles: true })); window.__d0 = window.__draws; window.__before = s.innerHTML.length + ':' + (s.querySelector('circle') || {}).outerHTML; at('pointerdown', 100); at('pointermove', 180); at('pointerup', 180) })()"
+
+  it('draws a rotatable 3-D point grid, and turns it on drag without running draw again', async () => {
+    const r = await run(
+      `let draws = 0
+      K.demo({
+        params: { n: K.slider({ label: "Values per axis", min: 2, max: 6, step: 1, value: 4 }) },
+        space: { xMin: 0, xMax: 1, yMin: 0, yMax: 1, zMin: 0, zMax: 1, xLabel: "x₁" },
+        draw(p, g, out) {
+          draws++
+          const v = K.linspace(0, 1, p.n), pts = []
+          for (const a of v) for (const b of v) for (const c of v) pts.push([a, b, c])
+          g.points(pts, { color: "brand" })
+          out("evaluations", pts.length)
+          window.__draws = draws
+        }
+      })`,
+      turn,
+      "{ drawn: " + drawn3 + ", draws: window.__draws - window.__d0, changed: window.__before !== (document.querySelector('.k-space svg').innerHTML.length + ':' + (document.querySelector('.k-space svg circle') || {}).outerHTML) }"
+    )
+    expect(r.errors).toEqual([])
+    expect(r.text).toContain('64')
+    expect(r.text).toContain('x₁')
+    const probe = r.probe as { drawn: { dots: number }; draws: number; changed: boolean }
+    expect(probe.drawn.dots).toBe(64)
+    expect(probe.changed).toBe(true)
+    expect(probe.draws).toBe(0)
+  })
+
+  it('draws surfaces, parametric surfaces, planes, curves, vectors and text in 3-D', async () => {
+    const r = await run(
+      `K.demo({
+        space: { equal: true },
+        draw(p, g) {
+          g.surface((x, y) => 1 / (x * y), { x: [-1, 1], y: [-1, 1], n: 10 })
+          g.param((u, v) => [Math.cos(u) * Math.sin(v), Math.sin(u) * Math.sin(v), Math.cos(v)], 0, 2 * Math.PI, 0, Math.PI, { n: 8, colorBy: "z" })
+          g.plane([0, 0, 1], 0.5, { color: "brand" })
+          g.plane({ normal: [1, 1, 0], point: [0, 0, 0] })
+          g.curve(t => [Math.cos(t), Math.sin(t), t / 6], 0, 6, { label: "helix" })
+          g.vector([1, 0, 0], { from: [0, 0, 0] })
+          g.arrow([0, 0, 0], [0, 1, 0])
+          g.line(0, 0, 0, 0, 0, 1)
+          g.points({ x: [0, 1], y: [0, 1], z: [0, 1] })
+          g.text([0, 0, 1.2], "north")
+          g.text(0, 0, -1.2, "south")
+        }
+      })`,
+      undefined,
+      drawn3
+    )
+    expect(r.errors).toEqual([])
+    expect(r.failed).toBe(false)
+    expect(r.text).toContain('north')
+    expect(r.text).toContain('south')
+    expect(r.text).toContain('helix')
+    const d = r.probe as { faces: number; lines: number }
+    expect(d.faces).toBeGreaterThan(100)
+    expect(d.lines).toBeGreaterThan(100)
+  })
+
+  it('adds a 3-D view that draw destructures next to a plot', async () => {
+    const r = await run(`K.demo({ views: [K.plot({})], draw(p, [plot, scene]) { plot.fn(x => x * x); scene.surface((x, y) => x * x - y * y) } })`, undefined, drawn3)
+    expect(r.errors).toEqual([])
+    expect((r.probe as { faces: number }).faces).toBeGreaterThan(100)
+  })
+
+  it('runs the 3-D example in the tutor prompt', async () => {
+    const doc = readFileSync(resolve('src/shared/prompts.ts'), 'utf8')
+    const example = doc.slice(doc.indexOf('3-D example:\nK.demo(') + '3-D example:\n'.length, doc.indexOf('\nHelpers: K.fmt'))
+    expect(example.startsWith('K.demo(')).toBe(true)
+    const r = await run(example, undefined, drawn3)
+    expect(r.errors).toEqual([])
+    expect((r.probe as { faces: number }).faces).toBeGreaterThan(100)
   })
 
   it('runs the example in the tutor prompt', async () => {

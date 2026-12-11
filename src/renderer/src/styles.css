@@ -1538,36 +1538,6 @@ kbd {
 .confidence .row {
   gap: 8px;
 }
-.conf-btn {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 7px 6px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-2);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-.conf-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.conf-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.conf-btn .t {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.conf-btn .p {
-  font-size: 11px;
-  color: var(--muted);
-}
 .actions {
   display: flex;
   align-items: center;
@@ -3344,7 +3314,6 @@ h1 {
 }
 .option,
 .order-item,
-.conf-btn,
 .blank,
 .hints .hint,
 .feedback,
@@ -3362,8 +3331,7 @@ h1 {
 .principle {
   border-radius: var(--radius-sm);
 }
-.option,
-.conf-btn {
+.option {
   border-color: var(--line-2);
   transition:
     background 0.25s var(--ease),
@@ -3610,9 +3578,6 @@ h1 {
 }
 .confidence .label {
   color: var(--muted);
-}
-.conf-btn:disabled {
-  opacity: 0.4;
 }
 .actions .btn.ghost {
   border-color: var(--line-2);
@@ -4200,7 +4165,7 @@ h3 {
   border-radius: 0;
 }
 
-/* confidence: four quiet words with their odds */
+/* confidence: label above the slider (the slider itself is in glass-theme.css) */
 .confidence {
   margin-top: 28px;
 }
@@ -4213,32 +4178,6 @@ h3 {
 }
 .confidence .row {
   gap: 28px;
-}
-.conf-btn {
-  flex: none;
-  flex-direction: row;
-  align-items: baseline;
-  gap: 7px;
-  padding: 4px 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  border-radius: 0;
-  color: var(--text-2);
-}
-.conf-btn:hover:not(:disabled) {
-  background: transparent;
-  color: var(--text);
-  border-color: var(--text);
-}
-.conf-btn .t {
-  font-size: 14px;
-  font-weight: 400;
-}
-.conf-btn .p {
-  font-family: var(--font-label);
-  font-size: 10.5px;
-  color: var(--faint);
 }
 .actions {
   margin-top: 24px;

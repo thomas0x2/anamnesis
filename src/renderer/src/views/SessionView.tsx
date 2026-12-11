@@ -26,7 +26,7 @@ const TIPS = [
   '<b>Why predict first?</b> Trying to answer before you are taught, even wrongly, makes the explanation stick better (the pretesting effect).',
   '<b>Why so many questions?</b> Pulling an idea out of memory strengthens it far more than rereading it (the testing effect).',
   '<b>Why nudges instead of answers?</b> Producing the step yourself, with a small hint, builds understanding; being told builds familiarity.',
-  '<b>Why the confidence buttons?</b> Knowing what you do not know is a skill of its own. Your calibration curve is in Stats.',
+  '<b>Why the confidence slider?</b> Knowing what you do not know is a skill of its own. Your calibration curve is in Stats.',
   '<b>Why mixed practice?</b> Interleaving topics makes you choose the method yourself, as in the exam.',
   '<b>Why spaced reviews?</b> A review is scheduled just before you would forget: that is when recalling strengthens memory most.',
   '<b>Why do problems get harder?</b> Composing demands and changing the cues makes recall work in exam surfaces, not only in the script’s.',

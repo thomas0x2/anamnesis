@@ -173,9 +173,11 @@ function TopBar(): ReactElement {
     const el = bar.current
     if (!el || fit >= 4) return
     // Measure the bar's own items, not scrollWidth: the glass canvases bleed a little past their hosts.
+    // Fold as if the Continue button were there, so the tabs don't change when it comes and goes.
+    const reserve = el.querySelector('.resume-pill') ? 0 : 36
     const right = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
     const items = [...el.children].map((c) => c.getBoundingClientRect())
-    const overflows = items.some((r) => r.right > right + 1) || items.some((r, i) => i > 0 && r.left < items[i - 1].right - 1)
+    const overflows = items.some((r) => r.right > right + 1) || items.some((r, i) => i > 0 && r.left < items[i - 1].right - 1 + (i === items.length - 1 ? reserve : 0))
     if (overflows) setFit(fit + 1)
   }, [fit, content])
 
@@ -186,7 +188,6 @@ function TopBar(): ReactElement {
         <span className="brand-name">anamnesis</span>
         <CourseSwitcher />
       </div>
-      {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
       <div data-glass-host="" className="glass-nav-wrap">
         <GlassLayer material="clear" swell={false} blur={8} />
         <GlassTabs
@@ -211,6 +212,7 @@ function TopBar(): ReactElement {
       </div>
       <div data-glass-host="" className="topbar-end">
         <GlassLayer material="clear" swell={false} blur={8} />
+        {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
         {progress && <ProgressMeter p={progress} />}
         <StudyPill />
         <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
@@ -297,9 +299,8 @@ function ResumeCard({ sc }: { sc: SessionController }): ReactElement {
   const title = s.type === 'learn' ? app.graph.title(s.goalConceptId ?? '') : s.type === 'review' ? 'Review' : 'Practice'
   const phase = s.type === 'learn' ? ({ probe: 'Probe', plan: 'Plan', teach: 'Teach', wrap: 'Wrap up' } as Record<string, string>)[s.phase] ?? '' : `${itemsReached(s.steps, s.queue)} of ${s.itemsGoal}`
   return (
-    <button className="resume-card" onClick={() => app.go({ name: 'session' })}>
-      <span className="label">continue · {phase.toLowerCase()}</span>
-      <span className="title">{title}</span>
+    <button className="resume-pill" onClick={() => app.go({ name: 'session' })} aria-label="Continue session" title={`Continue: ${title}${phase ? ` · ${phase}` : ''}`}>
+      <Icon name="play" size={13} />
     </button>
   )
 }

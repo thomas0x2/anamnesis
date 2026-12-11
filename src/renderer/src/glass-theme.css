@@ -67,8 +67,10 @@ body {
 }
 
 /* Glass hosts in the top bar: the tab track, the course chip, the resume pill and the right-hand cluster. */
+/* The tabs sit right after the course chip and never move when the right-hand cluster changes
+   (Continue pill, timer): a moving track made the lens jump. */
 .glass-nav-wrap {
-  margin: 0 auto;
+  margin: 0 auto 0 0;
   border-radius: 999px;
   padding: 0;
   flex: none;
@@ -85,12 +87,26 @@ body {
   padding: 6px 14px !important;
   background: rgba(255, 255, 255, 0.08) !important;
 }
-.topbar .resume-card {
-  border-radius: 999px !important;
-  padding: 6px 14px !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 0 !important;
+.resume-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font: 500 13px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
 }
+.resume-pill:hover {
+  background: #5a9cff;
+}
+
 
 /* The tabs (GlassTabs). Tailwind runs without preflight, so reset the browser's button look here. */
 .glass-nav button,
@@ -282,4 +298,74 @@ body {
     var(--focus-ring),
     inset 0 1px 2px rgba(0, 0, 0, 0.45) !important;
   outline: none !important;
+}
+
+/* Chips (course names, kinds, platforms): plain text labels, not outlined boxes. */
+.chip,
+.chip.outline,
+.chip.accent,
+.chip.info,
+.chip.good,
+.chip.warn,
+.chip.bad {
+  border: 0 !important;
+  outline: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+  font-family: var(--font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+.chip,
+.chip.outline,
+.chip.info {
+  color: var(--muted) !important;
+}
+.chip.accent {
+  color: #8db9ff !important;
+}
+.chip.good {
+  color: var(--good) !important;
+}
+.chip.warn {
+  color: var(--warn) !important;
+}
+.chip.bad {
+  color: var(--bad) !important;
+}
+
+/* Top bar controls inside the glass cluster: no outlines of their own; state shows in the text colour. */
+.topbar-end .study-pill,
+.topbar-end .study-toggle,
+.topbar-end .progress-meter {
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+}
+.topbar-end .study-pill {
+  font-family: var(--font) !important;
+  font-size: 12.5px !important;
+  padding: 0 6px !important;
+}
+.topbar-end .study-pill:hover,
+.topbar-end .study-toggle:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+.study-timer.running .study-pill {
+  color: var(--text) !important;
+}
+.study-timer.running .study-pill svg,
+.study-pill.due,
+.study-pill.on-break,
+.study-toggle.on {
+  color: #8db9ff !important;
+}
+.study-timer.paused .study-pill {
+  color: var(--faint) !important;
 }

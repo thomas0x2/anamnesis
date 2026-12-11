@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // The course materials themselves: page viewer with search, jumps to chapters and materials, and the
 // concepts on each page. Pages carry app page numbers (see MaterialLibrary); the learner sees each
 // material's own printed numbers.
@@ -262,7 +263,8 @@ function ScriptMissing(): ReactElement {
             </p>
             <div>
               {canChoose ? (
-                <button className="btn primary" onClick={() => void app.chooseScript()}>
+                <button data-glass-host="" className="btn primary" onClick={() => void app.chooseScript()}>
+                  <GlassLayer material="tinted" />
                   <Icon name="book" size={16} /> Choose the PDF
                 </button>
               ) : (

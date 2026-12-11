@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // The course map: every NumCS concept with its prerequisites, coloured by where you stand.
 import { Graph, layout } from "@dagrejs/dagre";
 import { cardRetrievability } from "@shared/fsrs";
@@ -674,7 +675,8 @@ function ConceptPanel({
       )}
 
       <div className="row wrap" style={{ marginTop: 4 }}>
-        <button className="btn primary" onClick={() => void app.startLearn(id)}>
+        <button data-glass-host="" className="btn primary" onClick={() => void app.startLearn(id)}>
+          <GlassLayer material="tinted" />
           <Icon name="probe" size={16} />{" "}
           {st === "unseen" ? "Learn this" : "Learn again"}
         </button>

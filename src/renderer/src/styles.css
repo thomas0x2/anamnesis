@@ -1,7 +1,7 @@
 /* Anamnesis: dark theme. Tokens first; components below. */
 :root {
   color-scheme: dark;
-  /* Ma: black ground, ink greys, hairlines instead of boxes, one vermilion point for "you are here" */
+  /* Ma: black ground, ink greys, hairlines instead of boxes, one blue point for "you are here" */
   --bg: #0b0b0b;
   --bg-2: #0b0b0b;
   --surface: #111111;
@@ -22,8 +22,8 @@
   --accent-line: rgba(255, 255, 255, 0.24);
   --on-accent: #0b0b0b;
   /* the one colour, used sparingly: where you are now (current step, active plan node, the brand dot, due counts) */
-  --brand: #e5603b;
-  --brand-soft: rgba(229, 96, 59, 0.12);
+  --brand: #3d8bff;
+  --brand-soft: rgba(61, 139, 255, 0.12);
   --good: #9fd8b0;
   --good-soft: rgba(159, 216, 176, 0.07);
   --warn: #e4c08a;
@@ -44,11 +44,11 @@
   --st-warn: #e0b25a;
   --st-serious: #e08a62;
   --st-critical: #d0645a;
-  /* mastery: an ordered blue → teal → green → yellow ramp (viridis-like). Hue tells the levels
+  /* mastery: an ordered violet → teal → green → yellow ramp (viridis-like). Hue tells the levels
      apart at a glance, and lightness rises with every step, so the order still reads in greyscale
-     and under red-green or blue-yellow colour-vision deficiency. Yellow stays clear of the vermilion point. */
+     and under red-green or blue-yellow colour-vision deficiency. Violet and yellow stay clear of the blue point. */
   --m-unseen: #2a2a2a;
-  --m-introduced: #4a5bb0;
+  --m-introduced: #6a4fb3;
   --m-developing: #2a9690;
   --m-proficient: #7cc46a;
   --m-mastered: #f5dc62;
@@ -3523,7 +3523,7 @@ h1 {
 .plan-node.active {
   border-color: var(--brand);
   background: var(--brand-soft);
-  box-shadow: 0 0 0 4px rgba(229, 96, 59, 0.1);
+  box-shadow: 0 0 0 4px rgba(61, 139, 255, 0.1);
 }
 .plan-node.done {
   border-color: rgba(255, 255, 255, 0.3);
@@ -3638,7 +3638,7 @@ h1 {
 
 /* ================================================================ Ma
    Space instead of boxes. Type and hairlines carry the structure, ink carries emphasis,
-   and one vermilion point (--brand) marks where you are. This layer comes last on purpose. */
+   and one blue point (--brand) marks where you are. This layer comes last on purpose. */
 body {
   font-weight: 400;
   font-size: 15px;
@@ -4896,7 +4896,7 @@ b {
 }
 
 /* ================================================================ structure
-   Still Ma (dark, quiet, one vermilion point), but with enough framing to read the
+   Still Ma (dark, quiet, one blue point), but with enough framing to read the
    navigation and the Today overview at a glance: grouped nav in a soft track, a course
    chip, a glance row of four numbers, and softly framed blocks on Today. */
 
@@ -5656,12 +5656,12 @@ svg.pace {
   background: var(--brand-soft);
 }
 .talk.recording .talk-point {
-  box-shadow: 0 0 0 0 rgba(229, 96, 59, 0.45);
+  box-shadow: 0 0 0 0 rgba(61, 139, 255, 0.45);
   animation: talk-pulse 1.4s ease-out infinite;
 }
 @keyframes talk-pulse {
   to {
-    box-shadow: 0 0 0 10px rgba(229, 96, 59, 0);
+    box-shadow: 0 0 0 10px rgba(61, 139, 255, 0);
   }
 }
 .talk-bars {
@@ -6220,7 +6220,7 @@ svg.pace {
 }
 
 /* ------------------------------------------------------------ progress meter (top bar)
-   A hairline track with ticks at the milestones, an ink fill and the vermilion point where the learner is.
+   A hairline track with ticks at the milestones, an ink fill and the blue point where the learner is.
    A gain floats up for a moment; a milestone sends a ring and a few sparks out of the point. */
 .progress-meter {
   display: inline-flex;
@@ -6386,10 +6386,10 @@ svg.pace {
 }
 @keyframes pm-glow {
   0% {
-    box-shadow: 0 0 0 0 rgba(229, 96, 59, 0.7);
+    box-shadow: 0 0 0 0 rgba(61, 139, 255, 0.7);
   }
   100% {
-    box-shadow: 0 0 0 7px rgba(229, 96, 59, 0);
+    box-shadow: 0 0 0 7px rgba(61, 139, 255, 0);
   }
 }
 @keyframes pm-pop {

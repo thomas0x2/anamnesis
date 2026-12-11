@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // Study time and breaks in the UI: the clock in the top bar, the break dialog and the break screen,
 // the tutor's break card in the session stream, the app's own nudge, and the study time panel in Stats.
 import {
@@ -140,7 +141,8 @@ function BreakDialog({ offer }: { offer: BreakOffer }): ReactElement {
           <button className="btn ghost" onClick={() => (st.due ? app.study.later(undefined, true) : close())}>
             {st.due ? 'Not now' : 'Cancel'}
           </button>
-          <button className="btn primary" onClick={() => app.study.beginBreak({ ...offer, minutes })}>
+          <button data-glass-host="" className="btn primary" onClick={() => app.study.beginBreak({ ...offer, minutes })}>
+            <GlassLayer material="tinted" />
             Start break
           </button>
         </div>

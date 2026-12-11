@@ -1,5 +1,5 @@
 // The progress meter in the top bar: how much of the open course is done (on Today and Plan, all
-// courses together), as a hairline track with a vermilion point where the learner is. It moves as
+// courses together), as a hairline track with a blue point where the learner is. It moves as
 // soon as an answer, a checked solution or a logged set changes the course, shows the gain for a
 // moment, and celebrates the milestones in src/shared/progress.ts once each.
 import { courseProgress, milestoneLine, newMilestone, overallProgress, percent, milestoneAt, MILESTONES, type Progress } from '@shared/progress'

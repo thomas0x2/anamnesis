@@ -337,7 +337,7 @@ export function useDictationHotkey(
 }
 
 /**
- * The big dictation button: a vermilion point with the mic, what it will do, and the shortcut.
+ * The big dictation button: a blue point with the mic, what it will do, and the shortcut.
  * `compact` is the round version that sits next to the chat's send button.
  */
 export function TalkButton({

@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // One tutor card: content blocks, the interaction, nudges, confidence, feedback and the worked solution.
 import type { Card, CardResponse, PracticeTarget } from "@shared/types";
 import { CONFIDENCE_LABEL, CONFIDENCE_PROB } from "@shared/stats";
@@ -454,10 +455,12 @@ export function CardView(props: CardViewProps): ReactElement {
               <span className="spacer" />
               {!needsConfidence && (
                 <button
+                  data-glass-host=""
                   className="btn primary"
                   disabled={!payload || draft.grading}
                   onClick={() => void submit(null)}
                 >
+                  <GlassLayer material="tinted" />
                   {draft.attempts > 0
                     ? "Check again"
                     : isOpenPrediction
@@ -491,6 +494,7 @@ export function CardView(props: CardViewProps): ReactElement {
           <span className="spacer" />
           {isContinue && !done ? (
             <button
+              data-glass-host=""
               className="btn primary"
               autoFocus
               onClick={() => {
@@ -498,15 +502,18 @@ export function CardView(props: CardViewProps): ReactElement {
                 sc.advance();
               }}
             >
+              <GlassLayer material="tinted" />
               {card.kind === "summary" ? "Finish" : "Continue"}{" "}
               <Icon name="arrow" size={16} />
             </button>
           ) : (
             <button
+              data-glass-host=""
               className="btn primary"
               autoFocus
               onClick={() => sc.advance()}
             >
+              <GlassLayer material="tinted" />
               {finishing ? "See results" : "Next"}{" "}
               <Icon name="arrow" size={16} />
             </button>

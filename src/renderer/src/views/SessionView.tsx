@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // The learning session: a stream of interactive cards, the plan tree, side questions and the results.
 import { cardGist, itemIndexOf, itemsReached, resumeLabel, stepsByItem } from '@shared/detour'
 import { masteryMean } from '@shared/mastery'
@@ -527,7 +528,8 @@ function ErrorCard({ sc, v }: { sc: SessionController; v: View }): ReactElement 
           <ErrorDetails detail={e.detail} />
           <div className="row" style={{ marginTop: 12 }}>
             {e.canRetry && (
-              <button className="btn primary sm" onClick={() => void sc.retry()}>
+              <button data-glass-host="" className="btn primary sm" onClick={() => void sc.retry()}>
+                <GlassLayer material="tinted" />
                 <Icon name="refresh" size={14} /> Retry
               </button>
             )}
@@ -609,7 +611,8 @@ function PlanReview({ sc, v, agent }: { sc: SessionController; v: View; agent?: 
           {agent ? 'Mark what you already know; the tutor starts with the first step you leave.' : ready ? 'The first lesson is ready.' : 'Writing the first lesson while you look…'}
         </span>
         <span className="spacer" />
-        <button className="btn primary" onClick={() => void sc.confirmPlan(ov)}>
+        <button data-glass-host="" className="btn primary" onClick={() => void sc.confirmPlan(ov)}>
+          <GlassLayer material="tinted" />
           Start walking the tree <Icon name="arrow" size={16} />
         </button>
       </div>
@@ -757,7 +760,8 @@ function ChatDrawer({ sc, v, onClose }: { sc: SessionController; v: View; onClos
         <div className="row" style={{ marginTop: 8 }}>
           <span className="tiny muted">Enter to send · Shift+Enter for a new line</span>
           <span className="spacer" />
-          <button className="btn primary sm" disabled={!q.trim() || v.chatBusy} onClick={send}>
+          <button data-glass-host="" className="btn primary sm" disabled={!q.trim() || v.chatBusy} onClick={send}>
+            <GlassLayer material="tinted" />
             <Icon name="send" size={14} /> Ask
           </button>
         </div>
@@ -833,7 +837,8 @@ function DoneScreen({ sc }: { sc: SessionController }): ReactElement {
       )}
       <div className="row wrap">
         {ids.length > 0 && (
-          <button className="btn primary" onClick={() => void app.startPractice(ids)}>
+          <button data-glass-host="" className="btn primary" onClick={() => void app.startPractice(ids)}>
+            <GlassLayer material="tinted" />
             <Icon name="dumbbell" size={16} /> Practice these now
           </button>
         )}

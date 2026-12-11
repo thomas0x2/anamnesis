@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // The Tutor page (start an open chat, reopen earlier sessions) and the pieces the session screen uses
 // for agent sessions: the composer with local voice dictation, the agent status and look-up lines.
 import type { AgentMode } from '@shared/agentTools'
@@ -94,7 +95,8 @@ export function Composer({ value, onChange, onSend, placeholder, autoFocus }: { 
     el.style.height = `${Math.min(220, el.scrollHeight)}px`
   }, [shown])
   return (
-    <div className="composer">
+    <div data-glass-host="" className="composer">
+      <GlassLayer material="clear" swell={false} blur={8} />
       <textarea
         ref={ref}
         className={`textarea ${live !== null ? 'live-dictation' : ''}`}
@@ -113,7 +115,8 @@ export function Composer({ value, onChange, onSend, placeholder, autoFocus }: { 
         }}
       />
       <VoiceButton compact priority={1} onLive={setLive} onText={(t) => onChange(value ? `${value} ${t}` : t)} />
-      <button className="btn primary icon" onClick={onSend} disabled={!value.trim()} title="Send (Enter)" aria-label="Send">
+      <button data-glass-host="" className="btn primary icon" onClick={onSend} disabled={!value.trim()} title="Send (Enter)" aria-label="Send">
+        <GlassLayer material="tinted" />
         <Icon name="send" size={16} />
       </button>
     </div>

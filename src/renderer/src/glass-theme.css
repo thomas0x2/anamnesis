@@ -1,0 +1,285 @@
+/* Blue glass: the Ma look with a blue point, flat panels on a plain dark ground, and Liquid Glass
+   (src/renderer/src/liquid-glass, WebGL refraction) only on chrome that floats over content: the top bar,
+   primary buttons and the chat composers. Loaded after styles.css, so it wins over the older layers. */
+
+:root {
+  --bg: #0a0b0d;
+  --bg-2: #0a0b0d;
+  --font-label: var(--font);
+  --panel: #111216;
+  --panel-line: rgba(255, 255, 255, 0.07);
+  --well: #1a1c22;
+  --well-line: rgba(255, 255, 255, 0.14);
+  --focus-ring: 0 0 0 3px rgba(61, 139, 255, 0.22);
+}
+html,
+body {
+  background: var(--bg) !important;
+}
+
+/* Panels: calm, flat, hairline. No glass on content. */
+.glance,
+.resume-card,
+.panel,
+.tile,
+.course-card,
+.action-card,
+.today-block,
+.card {
+  background: var(--panel) !important;
+  border-color: var(--panel-line) !important;
+  border-radius: 18px !important;
+  box-shadow: none !important;
+}
+.card {
+  padding: 26px 30px !important;
+}
+.panel {
+  padding: 22px 26px !important;
+}
+
+/* The top bar floats over the page; content scrolls underneath it. */
+.app {
+  grid-template-rows: 0 minmax(0, 1fr) !important;
+}
+.topbar {
+  position: fixed !important;
+  inset: 0 0 auto 0;
+  height: 72px;
+  /* above the page and the sticky session head, below the chat drawer, page viewer, modals and toasts */
+  z-index: 25;
+  display: flex;
+  pointer-events: none;
+  align-items: center;
+  gap: 14px !important;
+  padding: 0 20px 0 96px !important;
+  background: transparent !important;
+  border-bottom: 0 !important;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.main {
+  grid-row: 1 / span 2;
+  padding-top: 72px;
+  /* no stacking context of its own, so overlays inside it can rise above the floating bar */
+  z-index: auto;
+}
+
+/* Glass hosts in the top bar: the tab track, the course chip, the resume pill and the right-hand cluster. */
+.glass-nav-wrap {
+  margin: 0 auto;
+  border-radius: 999px;
+  padding: 0;
+  flex: none;
+}
+.topbar-end {
+  padding: 6px 10px !important;
+  border-radius: 999px !important;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 0 !important;
+}
+.course-btn {
+  border-radius: 999px !important;
+  padding: 6px 14px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+.topbar .resume-card {
+  border-radius: 999px !important;
+  padding: 6px 14px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 0 !important;
+}
+
+/* The tabs (GlassTabs). Tailwind runs without preflight, so reset the browser's button look here. */
+.glass-nav button,
+.glass-nav label,
+.glass-nav [role='radio'] {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-family: var(--font) !important;
+  font-size: 13.5px !important;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 12px !important;
+  appearance: none;
+  box-shadow: none;
+}
+.glass-nav [role='radio']:has([data-glass-highlight]) {
+  color: #fff;
+}
+.glass-nav .nav-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.glass-nav .count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.glass-nav .count.hot {
+  background: var(--brand-soft);
+  color: #8db9ff;
+}
+.glass-nav [role='radio']:has([data-glass-highlight]) .count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+/* Fold levels (TopBar measures and steps down while the bar overflows), as in styles.css. */
+.topbar.fit-1 .glass-nav [role='radio'],
+.topbar.fit-2 .glass-nav [role='radio'] {
+  padding-inline: 9px !important;
+}
+.topbar.fit-2 .glass-nav [role='radio'] > span:first-of-type:has(svg) {
+  display: none;
+}
+.topbar.fit-3 .glass-nav .nav-label,
+.topbar.fit-4 .glass-nav .nav-label {
+  display: none;
+}
+.topbar.fit-3 .glass-nav [role='radio']:has([data-glass-highlight]) .nav-label {
+  display: inline;
+}
+.topbar.fit-3 .glass-nav [role='radio'],
+.topbar.fit-4 .glass-nav [role='radio'] {
+  padding-inline: 8px !important;
+}
+
+/* Primary buttons and composers carry tinted / clear glass. */
+.btn.primary {
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: #2f7bf0 !important;
+  color: #fff !important;
+}
+.btn.primary:not(.icon) {
+  padding: 9px 20px !important;
+}
+/* a disabled primary button is a quiet flat pill, without glass */
+.btn.primary:disabled {
+  background: rgba(47, 123, 240, 0.28) !important;
+  color: rgba(255, 255, 255, 0.55) !important;
+}
+.btn.primary:disabled > canvas {
+  display: none;
+}
+.composer {
+  border-radius: 30px !important;
+  padding: 8px 10px 8px 22px !important;
+  align-items: center !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 0 !important;
+}
+/* the composer is the field, so its textarea stays bare (no well) */
+.composer .textarea {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 8px 4px !important;
+}
+.chat-composer {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Labels ("eyebrows"): sentence case in the body font, not spaced-out mono capitals. */
+.glance-cell .k,
+.resume-card .label,
+.panel-title h3,
+.panel-title .hint,
+.tile .label,
+.page-head .sub,
+.today-head .sub,
+.study-tiles .label,
+.kind,
+.plan-kind,
+.legend-row,
+.mm-legend,
+.break-screen .eyebrow,
+.confidence .label,
+.mat-status,
+.work-status,
+.step-divider,
+.phase,
+.cc-facts,
+.due-when,
+.session-points,
+.meter,
+.chapter-strip,
+.pace .lbl,
+.activity .dl,
+.plan-bar,
+.study-tiles,
+.legend,
+.eyebrow,
+.label {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  font-family: var(--font) !important;
+}
+.glance-cell .k::first-letter,
+.resume-card .label::first-letter,
+.panel-title h3::first-letter,
+.panel-title .hint::first-letter,
+.tile .label::first-letter,
+.page-head .sub::first-letter,
+.today-head .sub::first-letter,
+.study-tiles .label::first-letter,
+.break-screen .eyebrow::first-letter,
+.eyebrow::first-letter,
+.label::first-letter {
+  text-transform: uppercase;
+}
+.glance-cell .k,
+.panel-title h3,
+.tile .label,
+.resume-card .label,
+.study-tiles .label {
+  font-size: 13px !important;
+  color: var(--text-2) !important;
+  font-weight: 500 !important;
+}
+
+/* Inputs: a filled well with a hairline and a blue focus ring, so answers stand out inside cards. */
+.card .input,
+.card .textarea,
+.card .select,
+.reasoning-box .textarea,
+.page .input,
+.page .textarea {
+  background: var(--well) !important;
+  border: 1px solid var(--well-line) !important;
+  border-radius: 12px !important;
+  padding: 11px 14px !important;
+  color: #f3f4f6 !important;
+  font-family: var(--font) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.45),
+    0 1px 0 rgba(255, 255, 255, 0.04) !important;
+}
+.card .input::placeholder,
+.card .textarea::placeholder {
+  color: #6f737c !important;
+}
+.card .input:focus,
+.card .textarea:focus,
+.page .input:focus {
+  border-color: rgba(61, 139, 255, 0.75) !important;
+  box-shadow:
+    var(--focus-ring),
+    inset 0 1px 2px rgba(0, 0, 0, 0.45) !important;
+  outline: none !important;
+}

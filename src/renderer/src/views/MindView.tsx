@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // The persistent model of your mind: how you learn, where each concept stands and why the tutor thinks so.
 // Everything here is editable or traceable to the answers that produced it.
 import { cardRetrievability } from '@shared/fsrs'
@@ -425,7 +426,8 @@ function ConceptDetail({ id }: { id: string }): ReactElement {
       )}
 
       <div className="row wrap">
-        <button className="btn primary" onClick={() => void app.startLearn(id)}>
+        <button data-glass-host="" className="btn primary" onClick={() => void app.startLearn(id)}>
+          <GlassLayer material="tinted" />
           <Icon name="probe" size={16} /> {st === 'unseen' ? 'Learn this' : 'Learn again'}
         </button>
         <button className="btn" disabled={statusRank(st) < 1} onClick={() => void app.startPractice([id])}>

@@ -1420,7 +1420,7 @@ kbd {
   flex-wrap: wrap;
 }
 .numeric-input {
-  max-width: 260px;
+  max-width: 360px;
   font-family: var(--mono);
 }
 .numeric-preview {
@@ -6809,4 +6809,25 @@ svg.pace {
 }
 .blank.wrong {
   border-bottom-color: var(--bad);
+}
+
+/* ------------------------------------------------------------ wide widgets
+   The x86-64 stepper and the cache simulator need more than the 780px text column. A card that holds
+   one grows, centred, up to 1220px or the stream's width; below the widget's minimum it scrolls sideways. */
+.stream {
+  container-type: inline-size;
+}
+.card:has(.demo.widget.wide) {
+  --wide-w: min(1220px, 100cqw - 64px);
+  width: var(--wide-w);
+  min-width: 100%;
+  max-width: none;
+  /* the stream column is a flex column: centring lets the card overflow it evenly on both sides */
+  align-self: center;
+}
+.demo.widget.wide {
+  overflow-x: auto;
+}
+.demo.widget.wide .widget-frame {
+  min-width: 820px;
 }

@@ -1,5 +1,5 @@
 // Local grading for closed formats: instant feedback without a model call.
-import { evalNumber } from './mathx'
+import { evalNumber, sameExpression } from './mathx'
 import type { Interaction } from './types'
 
 export interface LocalGrade {
@@ -84,6 +84,7 @@ export function blankMatches(accepted: string[], value: string): boolean {
     const x = evalNumber(a)
     const y = evalNumber(value)
     if (x !== null && y !== null && Math.abs(x - y) <= 1e-9 + 1e-6 * Math.abs(x)) return true
+    if (sameExpression(a, value)) return true
   }
   return false
 }

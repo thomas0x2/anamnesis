@@ -65,3 +65,13 @@ export function normalizeMd(src: string): string {
     .join('\n')
   return s
 }
+
+/**
+ * Whether a fill template is code (shown verbatim in mono) rather than Markdown with math. A
+ * template with $…$ math is Markdown even when it has line breaks and "=" (e.g. one rate per line,
+ * "$\dot x_1$ = [[1]]"); a lone "$" as in AT&T assembly ("movq $1, %rax") is not math.
+ */
+export function isCodeTemplate(template: string): boolean {
+  if (/\$\$|\$\S(?:[^$\n]*\S)?\$/.test(template)) return false
+  return /\n/.test(template) && /(=|\(|def |import |np\.|return|for )/.test(template)
+}

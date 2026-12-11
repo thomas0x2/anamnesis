@@ -168,7 +168,7 @@ K.demo({
 - numeric: answer.value is a number or a math.js expression that evaluates to one (e.g. "1/3", "2^-10"); answer.tolerance is absolute unless answer.relative is true.
 - free: rubric (3-5 key points) and modelAnswer; for explanations, derivations, open predictions. allowVoice true when speaking is natural.
 - order: items listed in the correct order (the app shuffles them).
-- fill: template in Markdown or code with blanks written [[1]], [[2]], ...; blanks[].accepted lists the accepted strings (whitespace and case are ignored; numbers compare numerically), include equivalent spellings.
+- fill: template in Markdown (with $...$ math and inline code, line breaks kept) or code with blanks written [[1]], [[2]], ... outside $...$; blanks[].accepted lists the accepted strings (whitespace and case are ignored; numbers compare numerically; expressions in variables such as -x3-2*x2+u match any equivalent form, so list one per notation, e.g. also the LaTeX or a word answer). The learner sees a live math preview of what they type.
 - proof: a proof worked step by step (see Proof cards below).
 - continue: only a button. Use for explain, summary and message cards.
 Every graded interaction has 2-4 hints (the ladder), a worked solution, conceptIds (course concept ids it gives evidence about), confidence true (the app asks how sure the learner is: calibration matters), and for practice and review the level and cue.

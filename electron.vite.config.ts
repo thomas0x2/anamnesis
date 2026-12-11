@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import type { Plugin } from 'vite'
 
 /**
@@ -51,7 +52,7 @@ export default defineConfig({
   renderer: {
     root: resolve('src/renderer'),
     publicDir: resolve('src/renderer/public'),
-    plugins: [react(), copyOrtRuntime()],
+    plugins: [react(), tailwindcss(), copyOrtRuntime()],
     define: { __BUILD_ID__: JSON.stringify(buildId()) },
     resolve: {
       alias: {

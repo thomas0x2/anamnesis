@@ -1,5 +1,5 @@
 // Today's pictures of progress, drawn in the Ma style: ink that brightens with mastery, hairlines,
-// and one vermilion point for where you are now.
+// and one blue point for where you are now.
 //   CourseMasteryMap  every concept of the course as a cell, one row per chapter
 //   ExamPace          problem sets and mock exams done over time, against the straight line to the goal
 //   ActivityBars      insight points per day over the last two weeks
@@ -15,7 +15,7 @@ import { useNow } from '../lib/hooks'
 
 const DAY = 86_400_000
 
-/** One row per chapter, one cell per concept (brighter = further along); the vermilion ring is where you are. */
+/** One row per chapter, one cell per concept (brighter = further along); the blue ring is where you are. */
 export function CourseMasteryMap({ here }: { here: string | null }): ReactElement {
   const app = useApp()
   const state = useStore(app.state, (s) => s)
@@ -168,7 +168,7 @@ export function ExamPace(): ReactElement {
   )
 }
 
-/** Insight points per day for the last 14 days; today in vermilion. */
+/** Insight points per day for the last 14 days; today in blue. */
 export function ActivityBars(): ReactElement {
   const app = useApp()
   const events = useStore(app.state, (s) => s.rewards.events)

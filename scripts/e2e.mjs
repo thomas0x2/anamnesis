@@ -421,12 +421,10 @@ async function coursesFlow(page) {
   // switching away while the open course maps a long queue (as after Rebuild map) must not freeze the app
   for (let i = 10; i < 40; i++) writeFileSync(join(folder, `${i}-Queue.pdf`), makePdf([`Queue slide ${i}: observers`, `Queue slide ${i}b: controllers`]))
   for (let round = 0; round < 8; round++) {
-    await page.locator('.course-btn').click()
-    await page.getByRole('menuitemradio', { name: /Fixture Systems|FS/ }).click()
+    await pickCourse(page, /Fixture Systems|FS/)
     await page.locator('.course-btn', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
     await page.waitForTimeout(100 + round * 90)
-    await page.locator('.course-btn').click()
-    await page.getByRole('menuitemradio', { name: /NumCS/ }).click()
+    await pickCourse(page, /NumCS/)
     await page.locator('.course-btn', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
     const alive = await Promise.race([page.evaluate(() => new Promise((r) => setTimeout(() => r(true), 0))), new Promise((r) => setTimeout(() => r(false), 5000))])
     if (!alive) throw new Error('the app froze after switching course while the other course was mapping')
@@ -677,7 +675,21 @@ async function answerCard(page, card, label) {
   }
 }
 
-const nav = (page, name) => page.locator('nav.topnav').getByRole('button', { name, exact: true })
+// Pick a course from the course menu. The top bar is rebuilt when a switch lands, which closes a menu
+// opened a moment before; open it again then.
+async function pickCourse(page, name) {
+  for (let i = 0; ; i++) {
+    if (!(await page.locator('.course-btn[aria-expanded="true"]').count())) await page.locator('.course-btn').click()
+    try {
+      await page.getByRole('menuitemradio', { name }).click({ timeout: 3000 })
+      return
+    } catch (e) {
+      if (i >= 4) throw e
+    }
+  }
+}
+
+const nav = (page, name) => page.getByRole('radiogroup', { name: 'Main' }).getByRole('radio', { name, exact: true })
 
 async function flow(page) {
   page.on('console', (m) => {

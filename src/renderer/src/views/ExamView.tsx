@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // Exam preparation for the active course: the exam date, the goal (every problem set plus a few mock
 // exams before the exam), what is done, and the learner's own solutions checked by the tutor. A checked
 // solution updates the mind model like answered practice items do. Problem sets without a PDF (coding
@@ -496,7 +497,8 @@ function SubmissionView({ s, m }: { s: Submission; m: Material }): ReactElement 
             </div>
           )}
           {weak.length > 0 && (
-            <button className="btn primary" style={{ marginTop: 14 }} onClick={() => void app.startPractice(weak)}>
+            <button data-glass-host="" className="btn primary" style={{ marginTop: 14 }} onClick={() => void app.startPractice(weak)}>
+              <GlassLayer material="tinted" />
               Practise what went wrong ({weak.length}) <Icon name="chev-right" size={14} />
             </button>
           )}
@@ -635,7 +637,8 @@ function SubmitDialog({ m, online, onClose, onSent }: { m: Material; online: Onl
             <button type="button" className="btn ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn primary" disabled={busy || (!files.length && !text.trim())}>
+            <button type="submit" data-glass-host="" className="btn primary" disabled={busy || (!files.length && !text.trim())}>
+              <GlassLayer material="tinted" />
               {busy ? 'Uploading…' : online ? 'Check my work' : 'Check my solution'}
             </button>
           </div>
@@ -853,7 +856,8 @@ function OnlineTaskDialog({ kind, task, onClose, onSaved }: { kind: OnlineTask['
             <button type="button" className="btn ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn primary" disabled={busy || !title.trim() || badUrl}>
+            <button type="submit" data-glass-host="" className="btn primary" disabled={busy || !title.trim() || badUrl}>
+              <GlassLayer material="tinted" />
               {task ? 'Save' : 'Add'}
             </button>
           </div>
@@ -958,7 +962,8 @@ function ReportDialog({ m, online, sub, onClose, onSent }: { m: Material; online
             <button type="button" className="btn ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn primary" disabled={busy || !valid}>
+            <button type="submit" data-glass-host="" className="btn primary" disabled={busy || !valid}>
+              <GlassLayer material="tinted" />
               {sub ? 'Save' : 'Log result'}
             </button>
           </div>
@@ -1305,7 +1310,8 @@ function ImportDialog({ m, t, onClose, onDone }: { m: Material; t: OnlineTask; o
                 <button type="button" className="btn ghost" onClick={onClose}>
                   Cancel
                 </button>
-                <button className="btn primary" disabled={busy || !(doStatement || doScore || doCheck)} onClick={() => void go()}>
+                <button data-glass-host="" className="btn primary" disabled={busy || !(doStatement || doScore || doCheck)} onClick={() => void go()}>
+                  <GlassLayer material="tinted" />
                   Import
                 </button>
               </div>

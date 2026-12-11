@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // A course's materials: the PDFs it is built from (script, slides, problem sets), the folder it
 // watches for new ones, and what each PDF added to the course map. New files are read and mapped
 // one after another, so the map grows as the semester goes on.
@@ -66,7 +67,8 @@ export function MaterialsView(): ReactElement {
             </button>
           )}
           {desktop && (
-            <button className="btn primary" onClick={() => void app.pickMaterials()}>
+            <button data-glass-host="" className="btn primary" onClick={() => void app.pickMaterials()}>
+              <GlassLayer material="tinted" />
               <Icon name="plus" size={15} /> Add PDFs
             </button>
           )}
@@ -421,7 +423,8 @@ export function CourseDialog({ meta, onClose }: { meta?: CourseMeta; onClose: ()
             <button type="button" className="btn ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn primary" disabled={!v.title.trim()}>
+            <button type="submit" data-glass-host="" className="btn primary" disabled={!v.title.trim()}>
+              <GlassLayer material="tinted" />
               {meta ? 'Save' : 'Create course'}
             </button>
           </div>

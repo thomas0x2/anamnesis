@@ -1,4 +1,6 @@
 // The window: top bar navigation, the routed view, toasts, the script drawer and onboarding.
+import { GlassTabs } from './liquid-glass/glass-tabs'
+import { GlassLayer } from './liquid-glass/glass-layer'
 import { itemsReached } from '@shared/detour'
 import { dueConcepts } from '@shared/selection'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -133,6 +135,28 @@ function TopBar(): ReactElement {
   const pending = useStore(app.pending, (p) => p.length)
   const checking = useStore(app.exam, (e) => e.submissions.filter((x) => x.status === 'grading').length)
   const progress = useTopProgress(route)
+  // Count badges on the tabs: new files in the course folder, a solution being checked, reviews due.
+  const badge = (name: Route['name']): ReactElement | null => {
+    if (name === 'materials' && (jobRunning || pending > 0))
+      return (
+        <span className={`count ${pending ? 'hot' : ''}`} title={jobRunning ? 'Reading new material' : `${pending} new files in the course folder`}>
+          {pending || '…'}
+        </span>
+      )
+    if (name === 'exam' && checking > 0)
+      return (
+        <span className="count" title="Checking your solution">
+          …
+        </span>
+      )
+    if (name === 'course' && due > 0)
+      return (
+        <span className="count hot" title={`${due} concepts due for review in ${app.course.short}`}>
+          {due}
+        </span>
+      )
+    return null
+  }
 
   // Fold the bar only as far as it has to: try the full bar, and step down while it overflows.
   const bar = useRef<HTMLElement>(null)
@@ -147,7 +171,12 @@ function TopBar(): ReactElement {
   useLayoutEffect(() => setFit(0), [content])
   useLayoutEffect(() => {
     const el = bar.current
-    if (el && fit < 4 && el.scrollWidth > el.clientWidth + 1) setFit(fit + 1)
+    if (!el || fit >= 4) return
+    // Measure the bar's own items, not scrollWidth: the glass canvases bleed a little past their hosts.
+    const right = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
+    const items = [...el.children].map((c) => c.getBoundingClientRect())
+    const overflows = items.some((r) => r.right > right + 1) || items.some((r, i) => i > 0 && r.left < items[i - 1].right - 1)
+    if (overflows) setFit(fit + 1)
   }, [fit, content])
 
   return (
@@ -158,37 +187,30 @@ function TopBar(): ReactElement {
         <CourseSwitcher />
       </div>
       {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
-      <nav className="topnav" aria-label="Main">
-        {NAV_GROUPS.map((group, gi) => (
-          <div className="nav-group" key={gi}>
-            {group.map((n) => {
-              const on = route === n.name || (n.name === 'materials' && route === 'script')
-              return (
-                <button key={n.name} className={`nav-item ${on ? 'active' : ''}`} title={n.label} onClick={() => app.go({ name: n.name } as Route)} aria-current={on ? 'page' : undefined} aria-label={n.label}>
-                  <Icon name={n.icon} size={15} />
-                  <span className="nav-label">{n.label}</span>
-                  {n.name === 'materials' && (jobRunning || pending > 0) && (
-                    <span className={`count ${pending ? 'hot' : ''}`} title={jobRunning ? 'Reading new material' : `${pending} new files in the course folder`}>
-                      {pending || '…'}
-                    </span>
-                  )}
-                  {n.name === 'exam' && checking > 0 && (
-                    <span className="count" title="Checking your solution">
-                      …
-                    </span>
-                  )}
-                  {n.name === 'course' && due > 0 && (
-                    <span className="count hot" title={`${due} concepts due for review in ${app.course.short}`}>
-                      {due}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        ))}
-      </nav>
-      <div className="topbar-end">
+      <div data-glass-host="" className="glass-nav-wrap">
+        <GlassLayer material="clear" swell={false} blur={8} />
+        <GlassTabs
+          aria-label="Main"
+          className="glass-nav !bg-transparent"
+          size="lg"
+          highlightClassName="bg-[var(--brand)] text-white"
+          value={NAV_GROUPS.flat().find((n) => route === n.name || (n.name === 'materials' && route === 'script'))?.name ?? null}
+          onValueChange={(v) => app.go({ name: v } as Route)}
+          options={NAV_GROUPS.flat().map((n) => ({
+            value: n.name,
+            'aria-label': n.label,
+            icon: <Icon name={n.icon} size={15} />,
+            label: (
+              <span className="nav-label-wrap">
+                <span className="nav-label">{n.label}</span>
+                {badge(n.name)}
+              </span>
+            )
+          }))}
+        />
+      </div>
+      <div data-glass-host="" className="topbar-end">
+        <GlassLayer material="clear" swell={false} blur={8} />
         {progress && <ProgressMeter p={progress} />}
         <StudyPill />
         <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
@@ -226,7 +248,8 @@ function CourseSwitcher(): ReactElement {
   }, [open])
   return (
     <div className="course-switch" ref={ref}>
-      <button className="brand-sub course-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={`${course.title}${course.term ? ` · ${course.term}` : ''}: switch course`}>
+      <button data-glass-host="" className="brand-sub course-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={`${course.title}${course.term ? ` · ${course.term}` : ''}: switch course`}>
+        <GlassLayer material="clear" swell={false} blur={8} />
         {course.short}
         {course.term ? ` · ${course.term}` : ''}
         <Icon name="chev-down" size={12} />

@@ -8,7 +8,7 @@
   var NS = 'http://www.w3.org/2000/svg'
   var PALETTE = ['#8fb3e0', '#e6c56f', '#d98fb8', '#8fd1a8']
   var NAMED = {
-    brand: '#e5603b',
+    brand: '#3d8bff',
     text: '#ececea',
     muted: '#8a8a85',
     faint: '#5c5c58',

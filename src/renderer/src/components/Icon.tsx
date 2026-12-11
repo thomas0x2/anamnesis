@@ -206,7 +206,7 @@ export function Icon({ name, size = 18, style, className }: { name: string; size
   )
 }
 
-/** The app mark: a single vermilion point, the one place colour lives. */
+/** The app mark: a single blue point, the one place colour lives. */
 export function BrandMark({ size = 7 }: { size?: number }): ReactElement {
   return <span className="brand-mark" style={{ width: size, height: size }} aria-hidden="true" />
 }

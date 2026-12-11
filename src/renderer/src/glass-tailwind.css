@@ -1,0 +1,9 @@
+/* Tailwind v4 for the Liquid Glass components only: theme + utilities, no preflight (the app keeps its
+   own base styles), and only the files listed below are scanned, so the app's own class names
+   (".grow", ".card", ...) never turn into utilities. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source './liquid-glass';
+@source './App.tsx';
+@custom-variant dark (&:where(.dark, .dark *));

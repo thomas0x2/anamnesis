@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // Today: the overview across every course, the same whichever course is open. The day's study target and
 // the course to start with (from the plan), what is due soon (deadlines, exams, reviews), each course's
 // status in plan order, and study time over the last two weeks by course. Each course's own dashboard
@@ -188,7 +189,8 @@ function StartHere({ plan, first }: { plan: StudyPlan; first: CoursePlan | null 
         See the plan
       </button>
       {first && step && (
-        <button className="btn primary go" onClick={() => void runStep(app, first.id, step)}>
+        <button data-glass-host="" className="btn primary go" onClick={() => void runStep(app, first.id, step)}>
+          <GlassLayer material="tinted" />
           {stepLabel(step)} <Icon name="chev-right" size={14} />
         </button>
       )}
@@ -215,7 +217,8 @@ function ActiveSession(): ReactElement | null {
           Saved as you go. Pick it up where you left off.
         </div>
       </div>
-      <button className="btn primary go" onClick={() => app.go({ name: 'session' })}>
+      <button data-glass-host="" className="btn primary go" onClick={() => app.go({ name: 'session' })}>
+        <GlassLayer material="tinted" />
         Continue <Icon name="chev-right" size={14} />
       </button>
     </div>

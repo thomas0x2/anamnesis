@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // First run: how the app teaches (and why), connecting Claude, the lecture notes, and a few notes about you.
 import { useState, type ReactElement } from 'react'
 import { Icon } from '../components/Icon'
@@ -102,7 +103,8 @@ export function Onboarding(): ReactElement {
               </div>
             </div>
           ) : app.backend.kind === 'electron' ? (
-            <button className="btn primary" onClick={() => void app.chooseScript()}>
+            <button data-glass-host="" className="btn primary" onClick={() => void app.chooseScript()}>
+              <GlassLayer material="tinted" />
               <Icon name="book" size={16} /> Choose the PDF
             </button>
           ) : (
@@ -161,12 +163,14 @@ export function Onboarding(): ReactElement {
                 Skip
               </button>
             )}
-            <button className="btn primary" onClick={() => setStep((s) => s + 1)}>
+            <button data-glass-host="" className="btn primary" onClick={() => setStep((s) => s + 1)}>
+              <GlassLayer material="tinted" />
               Next <Icon name="chev-right" size={15} />
             </button>
           </>
         ) : (
-          <button className="btn primary" onClick={finish}>
+          <button data-glass-host="" className="btn primary" onClick={finish}>
+            <GlassLayer material="tinted" />
             Start learning
           </button>
         )}

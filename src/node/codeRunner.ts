@@ -133,7 +133,7 @@ axes.titlecolor: ececea
 axes.grid: True
 axes.spines.top: False
 axes.spines.right: False
-axes.prop_cycle: cycler('color', ['8fb3e0', 'e6c56f', 'd98fb8', '8fd1a8', 'e5603b', '8a8a85'])
+axes.prop_cycle: cycler('color', ['8fb3e0', 'e6c56f', 'd98fb8', '8fd1a8', '3d8bff', '8a8a85'])
 grid.color: 222220
 grid.linewidth: 0.6
 text.color: ececea

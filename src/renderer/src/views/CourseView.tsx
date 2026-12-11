@@ -1,3 +1,4 @@
+import { GlassLayer } from '../liquid-glass/glass-layer'
 // The course dashboard: only the course that is open. A glance row (due, started, exam, this week), what
 // to continue or learn next, review / practice / exam side by side, Code Expert and the cheat sheet, what
 // is ready to learn, chapter readiness and recent sessions. Today (HomeView) is the view across courses.
@@ -235,7 +236,8 @@ function ActiveSessionBanner(): ReactElement | null {
       <button className="btn ghost go" onClick={() => app.closeSession()}>
         Close it
       </button>
-      <button className="btn primary go" onClick={() => app.go({ name: 'session' })}>
+      <button data-glass-host="" className="btn primary go" onClick={() => app.go({ name: 'session' })}>
+        <GlassLayer material="tinted" />
         Continue <Icon name="chev-right" size={14} />
       </button>
     </div>
@@ -404,7 +406,8 @@ function CourseNotice(): ReactElement | null {
           </div>
         </div>
         {!job && (
-          <button className="btn primary go" onClick={() => app.go({ name: 'materials' })}>
+          <button data-glass-host="" className="btn primary go" onClick={() => app.go({ name: 'materials' })}>
+            <GlassLayer material="tinted" />
             Add materials <Icon name="chev-right" size={14} />
           </button>
         )}
@@ -437,7 +440,8 @@ function CourseNotice(): ReactElement | null {
           <button className="btn ghost go" onClick={() => app.go({ name: 'materials' })}>
             Review
           </button>
-          <button className="btn primary go" onClick={() => void app.addFiles(pending)}>
+          <button data-glass-host="" className="btn primary go" onClick={() => void app.addFiles(pending)}>
+            <GlassLayer material="tinted" />
             Add {pending.length === 1 ? 'it' : 'all'}
           </button>
         </>

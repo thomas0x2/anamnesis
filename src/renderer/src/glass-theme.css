@@ -37,6 +37,10 @@ body {
 .panel {
   padding: 22px 26px !important;
 }
+/* stat tiles were boxless in Ma (no side padding); framed, they need the same inset as panels */
+.tile {
+  padding: 18px 22px !important;
+}
 
 /* The top bar floats over the page; content scrolls underneath it. */
 .app {

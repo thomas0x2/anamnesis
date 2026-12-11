@@ -37,6 +37,7 @@ import {
   type ProofMarks,
   type WriteGrade,
 } from "@shared/proof";
+import { settlePlan } from "@shared/planProgress";
 import { milestoneReward, selfCheckReward } from "@shared/rewards";
 import {
   chatSchema,
@@ -729,7 +730,8 @@ export class SessionController {
 
   setNodeState(id: string, state: PlanNodeState): void {
     const p = this.s.plan;
-    if (!p) return;
+    // a late update_plan after the wrap-up must not bring "now" back into a finished session's tree
+    if (!p || (this.s.phase === "done" && state === "active")) return;
     const nodeState = { ...p.nodeState };
     if (state === "active")
       for (const k of Object.keys(nodeState))
@@ -740,6 +742,17 @@ export class SessionController {
       plan: { ...p, nodeState },
       ...(state === "active" ? { currentNodeId: id, phase: "teach" as const } : {}),
     }));
+  }
+
+  /** Agent mode: the tree follows the learner's checks, so a skipped update_plan never leaves it stale. */
+  private settlePlan(final: boolean): void {
+    const p = this.s.plan;
+    if (!this.external || this.s.type !== "learn" || !p?.confirmed) return;
+    const nodeState = settlePlan(p, this.s.steps, {
+      currentNodeId: this.s.currentNodeId,
+      final,
+    });
+    if (nodeState) this.patch((s) => ({ ...s, plan: s.plan ? { ...s.plan, nodeState } : s.plan }));
   }
 
   setQueue(queue: PracticeTarget[], itemsGoal: number): void {
@@ -1350,6 +1363,7 @@ export class SessionController {
     });
     this.app.recordCard(this.s, c, resp, rec.target, f.misconceptions ?? []);
     if (this.external) {
+      this.settlePlan(false);
       this.external.onCardDone(step, card, resp);
       return;
     }
@@ -1537,6 +1551,7 @@ export class SessionController {
     const s = this.s;
     if (s.phase === "done" && s.summary) return;
     this.dropSpec();
+    this.settlePlan(true);
     const responses = s.steps
       .flatMap((r) => r.step.cards.map((c, i) => ({ c, r: r.responses[i] })))
       .filter(

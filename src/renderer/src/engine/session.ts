@@ -304,7 +304,7 @@ export class SessionController {
     const run = async (): Promise<LlmResult> => {
       try {
         const fake =
-          settings.provider === "demo" || this.app.backend.kind === "demo";
+          this.app.backend.kind === "demo";
         return fake
           ? await fakeGenerate(req, onEvent)
           : await this.app.backend.generate(req, onEvent);

@@ -4,13 +4,14 @@ import { cardGist, itemIndexOf, itemsReached, resumeLabel, stepsByItem } from '@
 import { masteryMean } from '@shared/mastery'
 import { waitingCards } from '../lib/waiting'
 import { cardRetrievability } from '@shared/fsrs'
+import { rankTrivia, type TriviaItem } from '@shared/trivia'
 import type { Card, CardResponse, PlanNodeState, Session, StepRecord } from '@shared/types'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Blocks } from '../components/Blocks'
 import { CardView, type PredictionRef } from '../components/CardView'
 import { ErrorDetails } from '../components/ErrorDetails'
 import { Icon } from '../components/Icon'
-import { Markdown } from '../components/Markdown'
+import { Markdown, MathText } from '../components/Markdown'
 import { PlanGraph } from '../components/PlanGraph'
 import { BreakNudge } from '../components/StudyTime'
 import { useApp } from '../engine/app'
@@ -482,6 +483,32 @@ function WaitingCards({ n }: { n: number }): ReactElement {
   )
 }
 
+/** when each trivia fact was last shown (this run of the app), so the card does not repeat itself */
+const triviaShown = new Map<string, number>()
+/** a new fact (or tip) this often while the tutor thinks */
+const TRIVIA_MS = 15000
+
+/** The fact the thinking card shows: trivia about the session's (or the learner's) concepts, else null. */
+function useTrivia(session: Session, elapsed: number): TriviaItem | null {
+  const app = useApp()
+  const file = useStore(app.trivia, (t) => t)
+  const slot = Math.floor(elapsed / TRIVIA_MS)
+  const pick = (): { slot: number; item: TriviaItem | null } => {
+    const learner = app.state.get().learner
+    const focus = [session.goalConceptId, ...session.scope, ...(session.plan?.plan.nodes.map((n) => n.conceptId) ?? []), ...session.queue.map((q) => q.conceptId)].filter((x): x is string => !!x)
+    const met = Object.values(learner.concepts).filter((c) => c.firstSeen).map((c) => c.conceptId)
+    const item = rankTrivia(file, { focus, met, next: app.nextConcepts(learner).slice(0, 12) }, triviaShown)[0] ?? null
+    if (item) triviaShown.set(item.id, Date.now())
+    return { slot, item }
+  }
+  const [picked, setPicked] = useState(pick)
+  useEffect(() => {
+    // a new fact every slot, and the first one as soon as the course has any
+    if (picked.slot !== slot || (!picked.item && file.items.length)) setPicked(pick())
+  }, [slot, file]) // eslint-disable-line react-hooks/exhaustive-deps
+  return picked.item
+}
+
 function Thinking({ sc, v }: { sc: SessionController; v: View }): ReactElement {
   const [now, setNow] = useState(Date.now())
   const [tip] = useState(() => Math.floor(Math.random() * TIPS.length))
@@ -491,6 +518,7 @@ function Thinking({ sc, v }: { sc: SessionController; v: View }): ReactElement {
   }, [])
   const st = v.status
   const elapsed = st ? now - st.startedAt : 0
+  const trivia = useTrivia(v.session, elapsed)
   const cur = v.session.steps[v.cursor.step]
   const midStep = cur?.pending && cur.step.cards.length > 0
   return (
@@ -502,7 +530,17 @@ function Thinking({ sc, v }: { sc: SessionController; v: View }): ReactElement {
           {st ? clock(elapsed) : ''}
           {st && st.tokens ? ` · ${st.tokens} thinking tokens` : ''}
         </div>
-        <div className="tip" dangerouslySetInnerHTML={{ __html: TIPS[(tip + Math.floor(elapsed / 12000)) % TIPS.length] }} />
+        {trivia ? (
+          <div className="tip" key={trivia.id}>
+            <b>
+              <MathText text={trivia.title} />
+              {/[?…]$/.test(trivia.title) ? '' : '.'}
+            </b>{' '}
+            <MathText text={trivia.text} />
+          </div>
+        ) : (
+          <div className="tip" dangerouslySetInnerHTML={{ __html: TIPS[(tip + Math.floor(elapsed / TRIVIA_MS)) % TIPS.length] }} />
+        )}
         {!st && !sc.agentDriven && (
           <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => void sc.retry()}>
             <Icon name="refresh" size={14} /> Nothing happening? Continue

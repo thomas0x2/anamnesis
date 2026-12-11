@@ -374,6 +374,11 @@ body {
   color: var(--faint) !important;
 }
 
+/* Plan review: the "mark what you know" hint sits right above the steps it is about */
+.plan-review .plan-hint {
+  margin: 18px 0 -4px;
+}
+
 /* confidence: a slider on the four-level scale. One hairline track, a white glass thumb that
    snaps to the stops, the words under it. Nothing boxed; the block keeps its height set or unset. */
 .confidence .conf-slider {

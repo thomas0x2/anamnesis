@@ -1090,12 +1090,18 @@
     if (Math.abs(h - lastH) > 1) {
       lastH = h
       try {
-        parent.postMessage({ type: 'widget-size', height: h }, '*')
+        // wide: the stepper and cache tables want more room than a text column; the app widens the frame
+        parent.postMessage({ type: 'widget-size', height: h, wide: true }, '*')
       } catch (e) {
         /* detached */
       }
     }
   }
+  // the app may widen the frame after the first draw; the layout reflows, so report the new height
+  window.addEventListener('resize', function () {
+    lastH = 0
+    sendSize()
+  })
   var mounted = false
   function mount() {
     if (mounted) throw new Error('one K.asm or K.cache per widget, and not together with K.demo')

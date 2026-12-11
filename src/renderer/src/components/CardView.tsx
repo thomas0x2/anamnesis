@@ -1,7 +1,7 @@
 import { GlassLayer } from '../liquid-glass/glass-layer'
 // One tutor card: content blocks, the interaction, nudges, confidence, feedback and the worked solution.
 import type { Card, CardResponse, PracticeTarget } from "@shared/types";
-import { CONFIDENCE_LABEL, CONFIDENCE_PROB } from "@shared/stats";
+import { ConfidenceSlider } from "./ConfidenceSlider";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useApp } from "../engine/app";
 import {
@@ -103,6 +103,7 @@ export function CardView(props: CardViewProps): ReactElement {
   const [reasoningOpen, setReasoningOpen] = useState(false);
   // while the learner is still talking (or it is being transcribed), the answer waits for it
   const [dictating, setDictating] = useState(false);
+  const [confidence, setConfidence] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const speechKey = `${props.stepId}:${ci}`;
 
@@ -160,9 +161,10 @@ export function CardView(props: CardViewProps): ReactElement {
   };
   const onEnterSubmit = (): void => {
     if (!needsConfidence) void submit(null);
+    else if (confidence !== null) void submit(confidence);
     else
       (
-        ref.current?.querySelector(".conf-btn") as HTMLButtonElement | null
+        ref.current?.querySelector(".conf-track") as HTMLElement | null
       )?.focus();
   };
 
@@ -398,26 +400,17 @@ export function CardView(props: CardViewProps): ReactElement {
             <div className="confidence">
               <div className="label">
                 {!payload
-                  ? "Pick an answer, then say how sure you are. That submits it."
+                  ? "Pick an answer, then set how sure you are."
                   : dictating
-                    ? "Finish explaining first, then say how sure you are."
-                    : "How sure are you? Picking one submits your answer."}
+                    ? "Finish explaining first, then set how sure you are."
+                    : "How sure are you?"}
               </div>
-              <div className="row">
-                {[1, 2, 3, 4].map((c) => (
-                  <button
-                    key={c}
-                    className="conf-btn"
-                    disabled={!payload || draft.grading || dictating}
-                    onClick={() => void submit(c)}
-                  >
-                    <span className="t">{CONFIDENCE_LABEL[c]}</span>
-                    <span className="p">
-                      ~{Math.round(CONFIDENCE_PROB[c] * 100)}%
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <ConfidenceSlider
+                value={confidence}
+                onChange={setConfidence}
+                onCommit={() => void submit(confidence)}
+                disabled={draft.grading || dictating}
+              />
             </div>
           )}
 
@@ -453,22 +446,26 @@ export function CardView(props: CardViewProps): ReactElement {
                 </button>
               )}
               <span className="spacer" />
-              {!needsConfidence && (
-                <button
-                  data-glass-host=""
-                  className="btn primary"
-                  disabled={!payload || draft.grading}
-                  onClick={() => void submit(null)}
-                >
-                  <GlassLayer material="tinted" />
-                  {draft.attempts > 0
-                    ? "Check again"
-                    : isOpenPrediction
-                      ? "Lock in my prediction"
-                      : "Check"}
-                  {it.type === "free" && <span className="kbd-hint">⌘↵</span>}
-                </button>
-              )}
+              <button
+                data-glass-host=""
+                className="btn primary"
+                disabled={
+                  !payload ||
+                  draft.grading ||
+                  (needsConfidence && (confidence === null || dictating))
+                }
+                onClick={() =>
+                  void submit(needsConfidence ? confidence : null)
+                }
+              >
+                <GlassLayer material="tinted" />
+                {draft.attempts > 0
+                  ? "Check again"
+                  : isOpenPrediction
+                    ? "Lock in my prediction"
+                    : "Check"}
+                {it.type === "free" && <span className="kbd-hint">⌘↵</span>}
+              </button>
             </div>
           )}
         </div>

@@ -117,7 +117,8 @@ async function proofFlow(page) {
   await row(3).getByRole('textbox', { name: /blank d/ }).fill('delta1 + delta2')
   await row(5).locator('textarea').fill('so it is small')
   if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-proof-card.png`) })
-  await card.locator('.conf-btn').nth(1).click()
+  await card.locator('.conf-stop').nth(1).click()
+  await card.locator('.actions .btn.primary').click()
   await card.locator('.feedback').getByText(/try again/).waitFor({ timeout: 15_000 })
   await row(4).locator('.proof-reason-slot.wrong').waitFor()
   await row(3).locator('.blank.wrong').waitFor()
@@ -620,7 +621,7 @@ async function answerCard(page, card, label) {
       const rec = card.locator('.reasoning-mic.rec')
       if (await rec.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
         if (shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-${label}-listening.png`) })
-        if (await card.locator('.conf-btn:not([disabled])').count()) throw new Error('the answer can be submitted while still dictating')
+        if (await card.locator('.conf-stop:not([disabled])').count()) throw new Error('the answer can be submitted while still dictating')
         step('practice: one click on "Explain your reasoning" starts listening')
         await card.getByRole('button', { name: 'Answer without reasoning' }).click()
         await card.locator('.reasoning-box').waitFor({ state: 'detached' })
@@ -645,11 +646,18 @@ async function answerCard(page, card, label) {
       await ta.first().fill('The weights depend only on the nodes, so they are computed once in O(n^2); dividing by the interpolant of 1 cancels the node polynomial and leaves an O(n) formula per point.')
     const blanks = card.locator('input.blank')
     for (let b = 0; b < (await blanks.count()); b++) if (!(await blanks.nth(b).inputValue())) await blanks.nth(b).fill('lam/(t-x)')
-    const conf = card.locator('.conf-btn:not([disabled])')
+    const conf = card.locator('.conf-stop:not([disabled])')
     if (await conf.count()) {
       const withReasoning = (await card.locator('.reasoning-box textarea').count()) > 0
       if (withReasoning && shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-${label}-reasoning.png`) })
-      await conf.nth(2).click()
+      // the slider starts unset, so Check waits for a level; then arrow keys move it and Enter submits
+      if (await card.locator('.actions .btn.primary').isEnabled()) throw new Error('the answer can be checked before saying how sure you are')
+      await card.locator('.conf-track').focus()
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('ArrowRight')
+      if ((await card.locator('.conf-track').getAttribute('aria-valuenow')) !== '3') throw new Error('the confidence slider did not step to level 3')
+      await page.keyboard.press('Enter')
       if (withReasoning) {
         await card.locator('.reasoning-done, .feedback:not(.neutral)').first().waitFor({ timeout: 15_000 })
         if (shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-${label}-reasoning-graded.png`) })

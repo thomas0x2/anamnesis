@@ -578,6 +578,7 @@ function PlanReview({ sc, v, agent }: { sc: SessionController; v: View; agent?: 
         </div>
       )}
       <PlanGraph plan={p.plan} nodeState={p.nodeState} overrides={ov} onNodeClick={toggle} size="full" />
+      <p className="plan-hint small muted">Mark what you already know; the tutor starts with the first step you leave.</p>
       <div className="plan-list">
         {p.plan.nodes.map((n, i) => {
           const st = stateOf(n.id)
@@ -607,9 +608,7 @@ function PlanReview({ sc, v, agent }: { sc: SessionController; v: View; agent?: 
         })}
       </div>
       <div className="actions">
-        <span className="small muted">
-          {agent ? 'Mark what you already know; the tutor starts with the first step you leave.' : ready ? 'The first lesson is ready.' : 'Writing the first lesson while you look…'}
-        </span>
+        {!agent && <span className="small muted">{ready ? 'The first lesson is ready.' : 'Writing the first lesson while you look…'}</span>}
         <span className="spacer" />
         <button data-glass-host="" className="btn primary" onClick={() => void sc.confirmPlan(ov)}>
           <GlassLayer material="tinted" />

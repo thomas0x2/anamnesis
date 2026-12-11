@@ -373,3 +373,8 @@ body {
 .study-timer.paused .study-pill {
   color: var(--faint) !important;
 }
+
+/* Plan review: the "mark what you know" hint sits right above the steps it is about */
+.plan-review .plan-hint {
+  margin: 18px 0 -4px;
+}

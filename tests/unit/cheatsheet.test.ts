@@ -58,6 +58,28 @@ describe('suggestions', () => {
     expect(suggestResultText(onSheet, sheet)).toContain('Not added (on the sheet)')
   })
 
+  it('puts entries the learner asked for straight onto the sheet, a dropped one back under its id', () => {
+    const text = 'Wall term: $Q_{out} = K(T - T_{out})$'
+    let sheet = addSuggestions(allowed(), [{ kind: 'formula', text }], null, now).sheet
+    const id = sheet.items[0].id
+    sheet = { ...sheet, items: sheet.items.map((x) => ({ ...x, status: 'dismissed' as const })) }
+    expect(addSuggestions(sheet, [{ kind: 'formula', text }], null, now).added).toHaveLength(0)
+    expect(suggestResultText(addSuggestions(sheet, [{ kind: 'formula', text }], null, now), sheet)).toContain('learnerAsked: true')
+
+    const asked = addSuggestions(sheet, [{ kind: 'pitfall', text: 'wall term: $Q_{out}=K(T-T_{out})$' }, { kind: 'formula', text: 'Heat balance $C\dot T = \sum Q$' }], null, now, { learnerAsked: true })
+    expect(asked.restored).toHaveLength(1)
+    expect(asked.restored[0]).toMatchObject({ id, status: 'accepted', kind: 'pitfall' })
+    expect(asked.added).toHaveLength(1)
+    expect(asked.added[0].status).toBe('accepted')
+    expect(asked.sheet.items).toHaveLength(2)
+    expect(asked.sheet.items.every((x) => x.status === 'accepted')).toBe(true)
+    expect(suggestResultText(asked, asked.sheet)).toContain('Put back on the sheet')
+    // already on the sheet: nothing changes
+    const twice = addSuggestions(asked.sheet, [{ text }], null, now, { learnerAsked: true })
+    expect(twice.skipped[0].reason).toBe('on the sheet')
+    expect(twice.restored).toHaveLength(0)
+  })
+
   it('compares entries loosely', () => {
     expect(cheatKey('$a \\, b$')).toBe(cheatKey('A b'))
   })
@@ -84,7 +106,7 @@ describe('tutor prompt and tools', () => {
     expect(p).toContain('2 page sides, handwritten, A4')
     expect(p).toContain(`roughly ${cheatCapacity(sheet.rules)} short entries fit; 1 are on it`)
     expect(p).toContain('Chebyshev nodes')
-    expect(p).toContain('do not suggest again): "Horner scheme"')
+    expect(p).toContain('do not suggest again unless they ask for it): "Horner scheme"')
     expect(p).toMatch(/Not on the sheet: the core ideas/)
     const sys = buildAgentSystemPrompt(course, graph, { profile: [], concepts: {} }, { mode: 'open', goalConceptId: null, scope: [], cheatsheet: p }, now)
     expect(sys).toContain('suggest_cheatsheet')

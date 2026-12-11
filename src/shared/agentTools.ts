@@ -128,7 +128,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
 export const CHEATSHEET_TOOL: AgentToolDef = {
   name: 'suggest_cheatsheet',
   description:
-    "Suggest 1-2 entries for the learner's exam cheat sheet (only offered when the exam allows one). Each appears as a small card in the stream that the learner can add to the sheet, edit or drop. Returns at once; carry on teaching. Use it right after the learner has worked with something that is costly to memorise exactly and cheap to look up (formulas, conditions, conventions, pitfalls, short procedures), never for core ideas they must understand.",
+    "Suggest 1-2 entries for the learner's exam cheat sheet (only offered when the exam allows one). Each appears as a small card in the stream that the learner can add to the sheet, edit or drop. Returns at once; carry on teaching. Use it right after the learner has worked with something that is costly to memorise exactly and cheap to look up (formulas, conditions, conventions, pitfalls, short procedures), never for core ideas they must understand. When the learner asks you to put an entry on the sheet (also one they dropped earlier), set learnerAsked: true: it goes straight onto the sheet, and a dropped entry is put back.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -144,7 +144,8 @@ export const CHEATSHEET_TOOL: AgentToolDef = {
           },
           required: ['kind', 'text']
         }
-      }
+      },
+      learnerAsked: { type: 'boolean', description: 'true only when the learner asked for these entries in their own words: they go straight onto the sheet, a dropped one is put back' }
     },
     required: ['suggestions']
   }

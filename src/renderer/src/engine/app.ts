@@ -52,6 +52,8 @@ import { BackgroundWork } from './background'
 import { learnerTopics } from '@shared/taskMap'
 import { mapTasks, notebookTasks, runQueue, withNotebooks, type CourseHost, type MaterialJob } from '@shared/courseWork'
 import { SessionController } from './session'
+import { buildTriviaPrompt, conceptsToCover, emptyTrivia, fakeTrivia, mergeTrivia, normalizeTrivia, normalizeTriviaFile, pruneTrivia, TRIVIA_SYSTEM, triviaSchema, type TriviaFile } from '@shared/trivia'
+import { generateWithRetry } from '@shared/retry'
 import { createStore, type Store } from './store'
 import { StudyClock } from './studyClock'
 
@@ -189,6 +191,8 @@ export class AppController {
   readonly exam: Store<ExamPrep> = createStore<ExamPrep>(emptyPrep())
   /** whether the exam allows a cheat sheet, and what the learner put on it (the tutor suggests entries) */
   readonly cheatsheet: Store<Cheatsheet> = createStore<Cheatsheet>(emptyCheatsheet())
+  /** trivia about the course's concepts, shown while the tutor thinks (written by the course-map model, see trivia.ts) */
+  readonly trivia: Store<TriviaFile> = createStore<TriviaFile>(emptyTrivia())
   /** study time per session, day and course, and breaks (one log for all courses) */
   readonly study: StudyClock = new StudyClock(this)
   /** submissions being graded right now (any course): submission id → model request id */
@@ -215,6 +219,8 @@ export class AppController {
   private tasksMapping = false
   private tasksAgain = false
   private taskMapFailedAt = 0
+  private triviaRunning = false
+  private triviaFailedAt = 0
   /** builds and folder checks of the courses that are not open */
   readonly background: BackgroundWork
   /** tutor sessions of courses the learner switched away from, kept running so they pick up where they were */
@@ -317,6 +323,8 @@ export class AppController {
     this.exam.set(stale ? { ...prep, submissions: prep.submissions.map((x) => (x.status === 'grading' && !this.grading.has(x.id) ? { ...x, status: 'error' as const, error: 'The check was interrupted (the app was closed). Check it again.' } : x)) } : prep)
     if (stale) await this.saveExam()
     this.cheatsheet.set(normalizeCheatsheet(await this.backend.readJson<Cheatsheet>(`courses/${id}/cheatsheet`)))
+    this.trivia.set(normalizeTriviaFile(await this.backend.readJson<TriviaFile>(`courses/${id}/trivia`).catch(() => null)))
+    this.triviaFailedAt = 0
     // materials
     const file = await this.backend.readJson<MaterialsFile>(`courses/${id}/materials`)
     let items = file?.items ?? []
@@ -668,6 +676,7 @@ export class AppController {
       if (host.alive()) {
         this.job.set(null)
         void this.mapActiveTasks()
+        void this.writeTrivia()
       } else if (this.host !== host) {
         // the course was switched while it built: the course now open builds its own queue. Only once its host is in
         // place, or this would run the dead host again and again without a pause and freeze the app; until then
@@ -701,6 +710,51 @@ export class AppController {
         this.tasksAgain = false
         void this.mapActiveTasks()
       }
+    }
+  }
+
+  /**
+   * Have the course-map model write trivia for the open course's concepts that have none yet (see trivia.ts): the
+   * concepts the learner met, the running session's and those up next first, then the rest in chapter order, one
+   * batch per call. Runs once the material queue is done, so it sees the grown map; stops when the course is left.
+   */
+  async writeTrivia(): Promise<void> {
+    if (this.triviaRunning || this.queueRunning) return
+    if (Date.now() - this.triviaFailedAt < 30 * 60_000) return
+    const host = this.host
+    this.triviaRunning = true
+    try {
+      const pruned = pruneTrivia(this.trivia.get(), this.course)
+      if (pruned !== this.trivia.get()) {
+        this.trivia.set(pruned)
+        await this.backend.writeJson(`courses/${host.courseId}/trivia`, pruned)
+      }
+      for (let batch = 0; batch < 20 && host.alive(); batch++) {
+        const course = this.course
+        const learner = this.state.get().learner
+        const met = Object.values(learner.concepts).filter((c) => c.firstSeen).map((c) => c.conceptId)
+        const s = this.session.get()?.view.get().session
+        const focus = s ? [s.goalConceptId, ...s.scope, ...(s.plan?.plan.nodes.map((n) => n.conceptId) ?? [])].filter((x): x is string => !!x) : []
+        const ids = conceptsToCover(course, this.trivia.get(), [...focus, ...met, ...this.nextConcepts(learner).slice(0, 12)])
+        if (!ids.length) return
+        const r = await generateWithRetry(
+          this.backend,
+          () => ({ id: uid('trv_'), kind: 'map', system: TRIVIA_SYSTEM, prompt: buildTriviaPrompt(course, ids), schema: triviaSchema, effort: 'low', timeoutSec: 300, meta: { fake: fakeTrivia(course, ids) } }),
+          { alive: () => host.alive(), maxAttempts: 2 }
+        )
+        if (!host.alive()) return
+        if (!r.ok) {
+          this.triviaFailedAt = Date.now()
+          return
+        }
+        const next = mergeTrivia(this.trivia.get(), normalizeTrivia(r.data, ids, this.trivia.get().items), ids)
+        this.trivia.set(next)
+        await this.backend.writeJson(`courses/${host.courseId}/trivia`, next)
+      }
+    } catch {
+      this.triviaFailedAt = Date.now()
+    } finally {
+      this.triviaRunning = false
     }
   }
 

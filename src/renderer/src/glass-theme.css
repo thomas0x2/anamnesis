@@ -369,3 +369,148 @@ body {
 .study-timer.paused .study-pill {
   color: var(--faint) !important;
 }
+
+/* confidence: a slider on the four-level scale. One hairline track, a white glass thumb that
+   snaps to the stops, the words under it. Nothing boxed; the block keeps its height set or unset. */
+.confidence .conf-slider {
+  --thumb-w: 30px;
+  --thumb-h: 20px;
+  max-width: 440px;
+  padding: 0 calc(var(--thumb-w) / 2);
+  user-select: none;
+}
+.conf-slider[aria-disabled] {
+  opacity: 0.45;
+}
+.conf-track {
+  position: relative;
+  height: 30px;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+}
+.conf-slider[aria-disabled] .conf-track {
+  cursor: default;
+}
+.conf-rail,
+.conf-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+}
+.conf-rail {
+  right: 0;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background 0.2s var(--ease);
+}
+.conf-track:hover .conf-rail,
+.conf-track:focus-visible .conf-rail {
+  background: rgba(255, 255, 255, 0.18);
+}
+.conf-fill {
+  width: calc(var(--conf-f) * 100%);
+  background: #2f7bf0;
+  transition: width 0.28s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.conf-slider.unset .conf-fill {
+  opacity: 0;
+}
+.conf-tick {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+  transition: background 0.2s var(--ease);
+}
+.conf-tick.on {
+  background: rgba(255, 255, 255, 0.85);
+}
+.conf-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--conf-f) * 100%);
+  width: var(--thumb-w);
+  height: var(--thumb-h);
+  margin: calc(var(--thumb-h) / -2) 0 0 calc(var(--thumb-w) / -2);
+  border-radius: 999px;
+  background: #f2f2f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transition:
+    left 0.28s cubic-bezier(0.3, 1.3, 0.5, 1),
+    opacity 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.conf-slider.unset .conf-thumb {
+  opacity: 0;
+  transform: scale(0.6);
+}
+.conf-track:focus-visible .conf-thumb {
+  outline: 2px solid rgba(61, 139, 255, 0.7);
+  outline-offset: 2px;
+}
+.conf-stops {
+  position: relative;
+  height: 36px;
+  margin-top: 4px;
+}
+.conf-stop {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  cursor: pointer;
+  color: var(--faint);
+  transition: color 0.2s var(--ease);
+}
+.conf-stop:first-child {
+  align-items: flex-start;
+  transform: translateX(calc(var(--thumb-w) / -2));
+}
+.conf-stop:last-child {
+  align-items: flex-end;
+  transform: translateX(calc(-100% + var(--thumb-w) / 2));
+}
+.conf-stop:disabled {
+  cursor: default;
+}
+.conf-stop .t {
+  font-size: 13.5px;
+  color: var(--muted);
+  transition: color 0.2s var(--ease);
+}
+.conf-stop .p {
+  font-family: var(--font-label);
+  font-size: 10.5px;
+  color: var(--faint);
+  transition: color 0.2s var(--ease);
+}
+.conf-stop:hover:not(:disabled) .t {
+  color: var(--text-2);
+}
+.conf-stop.on .t {
+  color: var(--text);
+}
+.conf-stop.on .p {
+  color: var(--brand);
+}
+@media (prefers-reduced-motion: reduce) {
+  .conf-fill,
+  .conf-thumb {
+    transition: none;
+  }
+}

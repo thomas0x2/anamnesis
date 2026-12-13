@@ -66,12 +66,90 @@ export function normalizeMd(src: string): string {
   return s
 }
 
+/** A whole line that is one inline code span ("`incl %eax`", also with blanks inside). */
+const WRAPPED = /^(\s*)`([^`]*)`\s*$/
+/** A line that is only a blank ("[[2]]"). */
+const BLANK_LINE = /^\s*\[\[[^\]]+\]\]\s*$/
+
+/** Whether one line of a template reads as code rather than prose. */
+function codeLine(line: string): boolean {
+  if (WRAPPED.test(line)) return true
+  return (
+    /^\s*\.?[A-Za-z_][\w.$]*:\s*(#.*|\/\/.*)?$/.test(line) || // assembly label (.Lbody:, loop:)
+    /%[a-z]{2,4}\b|%r\d+[bwd]?\b/.test(line) || // AT&T register
+    /[;{}]\s*(\/\/.*)?$/.test(line) || // C, Java, JS statement or block
+    /^(?: {2,}|\t)\S/.test(line) || // indented body
+    /^\s*(#include|#define|\/\/|def |class |import |from \S+ import|return\b|for\b|while\b|if\b.*:$)/.test(line) ||
+    /(==|!=|->|<<|>>|\+\+|\+=|-=|::)/.test(line)
+  )
+}
+
 /**
  * Whether a fill template is code (shown verbatim in mono) rather than Markdown with math. A
  * template with $…$ math is Markdown even when it has line breaks and "=" (e.g. one rate per line,
- * "$\dot x_1$ = [[1]]"); a lone "$" as in AT&T assembly ("movq $1, %rax") is not math.
+ * "$\dot x_1$ = [[1]]"); a lone "$" as in AT&T assembly ("movq $1, %rax") is not math. A fenced
+ * ``` block is always code (see fillSegments).
  */
 export function isCodeTemplate(template: string): boolean {
+  if (/^[ \t]*(```|~~~)/m.test(template)) return true
   if (/\$\$|\$\S(?:[^$\n]*\S)?\$/.test(template)) return false
-  return /\n/.test(template) && /(=|\(|def |import |np\.|return|for )/.test(template)
+  if (!/\n/.test(template)) return false
+  if (/(=|\(|def |import |np\.|return|for )/.test(template) && !/[.!?]\s*$/.test(template.split('\n')[0])) return true
+  // lines that are only a blank say nothing either way; most of the rest must look like code
+  const lines = template.split('\n').filter((l) => l.trim() && !BLANK_LINE.test(l))
+  const code = lines.filter(codeLine).length
+  return code >= 2 && code * 2 >= lines.length
+}
+
+export interface FillSegment {
+  kind: 'code' | 'text'
+  text: string
+  /** The fence's language tag (```asm), if any. */
+  lang?: string
+}
+
+/** Drop blank edge lines, unwrap lines written as one inline code span each, and remove the common indent. */
+function cleanCode(src: string): string {
+  let lines = src.replace(/\r/g, '').split('\n')
+  while (lines.length && !lines[0].trim()) lines.shift()
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+  const nonEmpty = lines.filter((l) => l.trim())
+  if (nonEmpty.some((l) => WRAPPED.test(l))) lines = lines.map((l) => l.replace(WRAPPED, '$1$2'))
+  const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)![0].length))
+  return lines.map((l) => l.slice(Number.isFinite(indent) ? indent : 0)).join('\n')
+}
+
+const FENCE = /^[ \t]*(```+|~~~+)[ \t]*([\w+#.-]*)[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm
+
+/**
+ * Split a fill template into prose (Markdown with math) and code listings. Fenced blocks are code;
+ * an unclosed fence runs to the end; a template without fences is one code listing if it reads as
+ * code (isCodeTemplate), else one prose segment. Blanks [[id]] stay in place in either kind.
+ */
+export function fillSegments(template: string): FillSegment[] {
+  const t = String(template ?? '').replace(/\r/g, '')
+  const out: FillSegment[] = []
+  const pushText = (x: string): void => {
+    if (x.trim()) out.push({ kind: 'text', text: x.replace(/^\n+|\n+$/g, '') })
+  }
+  let last = 0
+  for (const m of t.matchAll(FENCE)) {
+    pushText(t.slice(last, m.index))
+    out.push({ kind: 'code', text: cleanCode(m[3]), lang: m[2] || undefined })
+    last = m.index! + m[0].length
+  }
+  let rest = t.slice(last)
+  const open = /^[ \t]*(```+|~~~+)[ \t]*([\w+#.-]*)[^\n]*(\n|$)/m.exec(rest)
+  if (open) {
+    pushText(rest.slice(0, open.index))
+    const body = cleanCode(rest.slice(open.index + open[0].length))
+    if (body.trim()) out.push({ kind: 'code', text: body, lang: open[2] || undefined })
+    rest = ''
+  }
+  if (out.length) {
+    pushText(rest)
+    return out
+  }
+  if (isCodeTemplate(t)) return [{ kind: 'code', text: cleanCode(t) }]
+  return [{ kind: 'text', text: t }]
 }

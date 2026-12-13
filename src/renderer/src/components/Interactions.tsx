@@ -1,7 +1,7 @@
 // Answer inputs for the interaction types. Each reports its current answer (or null) upward.
 import { blankMatches } from '@shared/grading'
 import { evalNumber, exprToTex } from '@shared/mathx'
-import { isCodeTemplate } from '@shared/mdtex'
+import { fillSegments } from '@shared/mdtex'
 import type { Interaction } from '@shared/types'
 import { hashString, shuffle } from '@shared/util'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -242,48 +242,64 @@ export function FillInput({ it, disabled, final, onChange, onSubmit, initial }: 
   const init = (initial as { kind?: string; values?: Record<string, string> } | undefined)?.kind === 'fill' ? (initial as { values: Record<string, string> }).values : {}
   const [vals, setVals] = useState<Record<string, string>>(init ?? {})
   useEffect(() => onChange(Object.values(vals).some((v) => v.trim()) ? { kind: 'fill', values: vals } : null), [vals]) // eslint-disable-line react-hooks/exhaustive-deps
-  const parts = template.split(/\[\[([^\]]+)\]\]/g)
-  const isCode = isCodeTemplate(template)
-  const width = (id: string): string => {
+  const segments = useMemo(() => fillSegments(template), [template])
+  const width = (id: string, code: boolean): string => {
     const b = blanks.find((x) => x.id === id)
-    const len = Math.max(4, ...(b?.accepted ?? []).map((a) => a.length))
-    return `${Math.min(28, len + 3)}ch`
+    const len = Math.max(code ? 5 : 4, ...(b?.accepted ?? []).map((a) => a.length))
+    return `${Math.min(code ? 40 : 28, len + (code ? 2 : 3))}ch`
   }
   const first = useRef<HTMLInputElement | null>(null)
   useEffect(() => {
     if (!disabled && !final) first.current?.focus({ preventScroll: true })
   }, [disabled, final])
   let seenFirst = false
+  const blank = (raw: string, key: string, code: boolean): ReactElement => {
+    const id = raw.trim()
+    const b = blanks.find((x) => x.id === id)
+    const ok = final && b ? blankMatches(b.accepted, vals[id] ?? '') : null
+    const isFirst = !seenFirst
+    seenFirst = true
+    return (
+      <span key={key} className="blank-wrap">
+        <input
+          ref={isFirst ? first : undefined}
+          className={`blank ${ok === true ? 'correct' : ok === false ? 'wrong' : ''}`}
+          style={{ width: width(id, code) }}
+          value={vals[id] ?? ''}
+          disabled={disabled}
+          aria-label={`blank ${id}`}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          onChange={(e) => setVals((v) => ({ ...v, [id]: e.target.value }))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              onSubmit?.()
+            }
+          }}
+        />
+        {!final && !code && <BlankPreview value={vals[id] ?? ''} />}
+        {final && ok === false && b && <span className="blank-answer tiny">{b.accepted[0]}</span>}
+      </span>
+    )
+  }
   return (
-    <div className={`fill-template ${isCode ? 'code' : ''}`}>
-      {parts.map((p, i) => {
-        if (i % 2 === 0) return isCode ? <span key={i}>{p}</span> : <TemplateText key={i} text={p} />
-        const id = p.trim()
-        const b = blanks.find((x) => x.id === id)
-        const ok = final && b ? blankMatches(b.accepted, vals[id] ?? '') : null
-        const isFirst = !seenFirst
-        seenFirst = true
+    <div className="fill-template">
+      {segments.map((seg, si) => {
+        const parts = seg.text.split(/\[\[([^\]]+)\]\]/g)
+        if (seg.kind === 'code') {
+          // one contiguous listing: text kept verbatim (indentation, labels, $ immediates), blanks inline
+          return (
+            <pre key={si} className="fill-code" data-lang={seg.lang}>
+              <code>{parts.map((p, i) => (i % 2 === 0 ? p : blank(p, `${si}-${i}`, true)))}</code>
+            </pre>
+          )
+        }
         return (
-          <span key={i} style={{ whiteSpace: 'nowrap' }}>
-            <input
-              ref={isFirst ? first : undefined}
-              className={`blank ${ok === true ? 'correct' : ok === false ? 'wrong' : ''}`}
-              style={{ width: width(id) }}
-              value={vals[id] ?? ''}
-              disabled={disabled}
-              aria-label={`blank ${id}`}
-              spellCheck={false}
-              onChange={(e) => setVals((v) => ({ ...v, [id]: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  onSubmit?.()
-                }
-              }}
-            />
-            {!final && !isCode && <BlankPreview value={vals[id] ?? ''} />}
-            {final && ok === false && b && <span className="tiny" style={{ color: 'var(--good)', marginRight: 4 }}>{b.accepted[0]}</span>}
-          </span>
+          <div key={si} className="fill-text">
+            {parts.map((p, i) => (i % 2 === 0 ? <TemplateText key={i} text={p} /> : blank(p, `${si}-${i}`, false)))}
+          </div>
         )
       })}
     </div>

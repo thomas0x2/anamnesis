@@ -2157,14 +2157,27 @@
     }
     out.table = function (headers, rows) {
       var t = el('table', 'k-table', readout)
-      var hr = el('tr', null, el('thead', null, t))
-      list(headers).forEach(function (hh) {
-        el('th', null, hr).textContent = String(hh)
+      // Line the header up with the body: a header one or more cells short is missing the corner
+      // above the row labels, so the gap goes in front; short body rows are filled at the end.
+      var hs = list(headers).map(function (hh) {
+        return hh === null || hh === undefined ? '' : String(hh)
       })
+      while (hs.length && !hs[hs.length - 1].trim()) hs.pop()
+      var rs = list(rows).map(list)
+      var width = rs.reduce(function (m, r) {
+        return Math.max(m, r.length)
+      }, hs.length)
+      if (hs.length && hs.length < width) hs = new Array(width - hs.length).fill('').concat(hs)
+      if (hs.length) {
+        var hr = el('tr', null, el('thead', null, t))
+        hs.forEach(function (hh) {
+          el('th', null, hr).textContent = hh
+        })
+      }
       var tb = el('tbody', null, t)
-      list(rows).forEach(function (r) {
+      rs.forEach(function (r) {
         var tr = el('tr', null, tb)
-        list(r).forEach(function (c) {
+        r.concat(new Array(Math.max(0, width - r.length)).fill('')).forEach(function (c) {
           el('td', null, tr).textContent = typeof c === 'number' ? fmt(c) : c && typeof c === 'object' ? JSON.stringify(c) : String(c)
         })
       })

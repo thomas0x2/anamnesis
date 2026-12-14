@@ -338,4 +338,17 @@ describe.skipIf(!chromium)('widget kit', () => {
     expect(n.pulse).toBe(2)
     expect(n.ttx).toBe(0)
   })
+  it('adds the empty corner when out.table headers are one short of the rows', async () => {
+    const r = await run(
+      `K.demo({ draw(p, g, out) { out.table(["Digital", "Biological"], [["Clock", "CPU", "none"], ["Decay", "param"]]) } })`,
+      undefined,
+      "Array.from(document.querySelectorAll('.k-table tr')).map(tr => Array.from(tr.children).map(c => c.textContent))"
+    )
+    expect(r.errors).toEqual([])
+    expect(r.probe).toEqual([
+      ['', 'Digital', 'Biological'],
+      ['Clock', 'CPU', 'none'],
+      ['Decay', 'param', '']
+    ])
+  })
 })

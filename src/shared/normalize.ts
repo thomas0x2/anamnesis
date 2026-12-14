@@ -21,6 +21,7 @@ import {
 } from './types'
 import { clamp, hashString, shuffle } from './util'
 import { runLanguage, RUN_LIMITS } from './codeRun'
+import { alignTable } from './table'
 
 type Raw = Record<string, unknown>
 const isObj = (x: unknown): x is Raw => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -210,10 +211,11 @@ export function normalizeBlock(raw: unknown): Block | null {
     }
     case 'table': {
       const t = isObj(raw.table) ? raw.table : null
-      const headers = strArr(t?.headers)
+      // Keep empty header cells: an empty first header is the corner above the row labels.
+      const headers = Array.isArray(t?.headers) ? (t!.headers as unknown[]).map((h) => s(h).trim()) : []
       const rows = Array.isArray(t?.rows) ? (t!.rows as unknown[]).filter(Array.isArray).map((r) => (r as unknown[]).map(s)) : []
-      if (!headers.length && !rows.length) return null
-      b.table = { headers, rows }
+      if (!headers.some(Boolean) && !rows.length) return null
+      b.table = alignTable(headers, rows)
       b.md = md
       return b
     }

@@ -1,4 +1,5 @@
 // Backend over HTTP to scripts/dev-server.ts (lets the UI run in a normal browser for development and tests).
+import type { ModelInputRecord, ModelInputSummary } from '@shared/modelInputs'
 import type { AgentEvent } from '@shared/agentTypes'
 import type { PageCapture, PlatformStatus } from '@shared/platform'
 import type { CeResult } from '@shared/codeExpert'
@@ -88,6 +89,11 @@ export function createHttpBackend(base: string): Backend {
       await fetch(base + '/api/cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })
     },
     testLlm: () => j<LlmTestResult>('/api/test'),
+    modelInputs: (limit) => j<ModelInputSummary[]>(`/api/debug/inputs?limit=${limit ?? 300}`),
+    modelInput: (id) => j<ModelInputRecord | null>(`/api/debug/input?id=${encodeURIComponent(id)}`),
+    clearModelInputs: async () => {
+      await post('/api/debug/inputs/clear', {})
+    },
     codeEnv: (refresh) => j<CodeEnv>(`/api/code/env${refresh ? '?refresh=1' : ''}`),
     async codeRun(req, onEvent) {
       const fail = (error: string): CodeRunResult => ({ runId: req.runId, ok: false, stage: 'unavailable', error, exitCode: null, signal: null, stopped: null, ms: 0, compileOutput: '', stdout: '', stderr: '', images: 0, truncated: false, sandbox: '' })

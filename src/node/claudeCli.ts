@@ -11,6 +11,7 @@ import { delimiter, dirname, join } from 'node:path'
 import { parsePartialJson } from '../shared/partialJson'
 import { cliResultDetail, exitDetail, thrownDetail } from './errorDetail'
 import type { TimingLog } from './timing'
+import type { InputLog } from './inputLog'
 import type { ClaudeAuth, Effort, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult } from '../shared/types'
 
 export interface CliConfig {
@@ -27,6 +28,8 @@ export interface CliConfig {
   apiKey?: string | null
   /** records how long each model call took (no content) */
   timing?: TimingLog
+  /** debug mode: records what each call sent (agent only; one-shot calls are recorded by Providers) */
+  inputs?: InputLog
 }
 
 /**

@@ -12,6 +12,8 @@ import { exitDetail, thrownDetail } from './errorDetail'
 import { buildEnv } from './claudeCli'
 import { classifyCli, cliArgs, cliEnv, cliError, cliUsage, geminiToolName, NOT_FOUND, parseCliLine, resolveGeminiPath, workspace, type GeminiCliConfig } from './geminiCli'
 import { McpBridge, type McpEndpoint } from './mcpBridge'
+import { inputRecord } from './inputLog'
+import { H, section, systemSections, toolSections } from '../shared/modelInputs'
 
 interface Run {
   req: AgentStartRequest
@@ -273,6 +275,10 @@ export class GeminiCliAgentHost {
           tools,
           ok
         })
+        if (run.cfg.inputs?.on()) {
+          const sections = [...systemSections(run.req.system), ...toolSections(run.req.tools), section('history', H.newUser, text)]
+          run.cfg.inputs.write(inputRecord({ type: 'agent', provider: 'gemini', via: 'cli', model: (run.req.model || run.cfg.model || null) as string | null, chatId, sections, usage: cliUsage(result?.stats ?? null), ok }))
+        }
         resolve(ok ? { ok } : { ok, error, kind, detail })
       }
       child.on('error', (err) => done(false, String(err), classifyCli(String(err)), thrownDetail(err)))

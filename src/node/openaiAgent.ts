@@ -10,6 +10,8 @@ import { sseJson } from './gemini'
 import { eventDetail, thrownDetail } from './errorDetail'
 import { failedResponse, NO_KEY, OPENAI_BASE, openaiError, openaiSchema, openaiStreamError, openaiUsage, reasoningOf, stopReason, type OpenAIItem } from './openai'
 import type { TimingLog } from './timing'
+import { inputRecord, type InputLog } from './inputLog'
+import { openaiHistorySections, systemSections, toolSections } from '../shared/modelInputs'
 
 export interface OpenAIAgentConfig {
   apiKey: string | null
@@ -21,6 +23,8 @@ export interface OpenAIAgentConfig {
   base?: string
   /** records how long each model call took (no content) */
   timing?: TimingLog
+  /** debug mode: records what each call sent */
+  inputs?: InputLog
 }
 
 interface Run {
@@ -221,8 +225,10 @@ export class OpenAIAgentHost {
     const t0 = Date.now()
     let firstAt: number | null = null
     let usage: Record<string, unknown> | null = null
+    const sent = run.cfg.inputs?.on() ? [...systemSections(run.req.system), ...toolSections(run.req.tools), ...openaiHistorySections(run.history)] : null
     const log = (ok: boolean, items: OpenAIItem[] = []): void => {
       const u = openaiUsage(usage)
+      if (sent) run.cfg.inputs?.write(inputRecord({ type: 'agent', provider: 'openai', via: 'api', model: run.cfg.model, chatId, sections: sent, usage: u, ok }))
       run.cost += openaiCost(run.cfg.model, u) ?? 0
       run.cfg.timing?.({
         type: 'agent',

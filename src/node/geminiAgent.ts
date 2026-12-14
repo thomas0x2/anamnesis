@@ -9,6 +9,8 @@ import type { Effort, LlmErrorKind } from '../shared/types'
 import { thrownDetail } from './errorDetail'
 import { chunkParts, GEMINI_BASE, geminiError, geminiSchema, geminiStreamError, NO_KEY, sseJson, type GeminiContent, type GeminiPart } from './gemini'
 import { geminiUsage, type TimingLog } from './timing'
+import { inputRecord, type InputLog } from './inputLog'
+import { geminiHistorySections, systemSections, toolSections } from '../shared/modelInputs'
 
 export interface GeminiAgentConfig {
   apiKey: string | null
@@ -20,6 +22,8 @@ export interface GeminiAgentConfig {
   base?: string
   /** records how long each model call took (no content) */
   timing?: TimingLog
+  /** debug mode: records what each call sent */
+  inputs?: InputLog
 }
 
 interface Run {
@@ -220,7 +224,9 @@ export class GeminiAgentHost {
     const t0 = Date.now()
     let firstAt: number | null = null
     let usage: Record<string, number> | null = null
-    const log = (ok: boolean, parts: GeminiPart[] = []): void =>
+    const sent = run.cfg.inputs?.on() ? [...systemSections(run.req.system), ...toolSections(run.req.tools), ...geminiHistorySections(run.history)] : null
+    const log = (ok: boolean, parts: GeminiPart[] = []): void => {
+      if (sent) run.cfg.inputs?.write(inputRecord({ type: 'agent', provider: 'gemini', via: 'api', model: run.cfg.model, chatId, sections: sent, usage: geminiUsage(usage), ok }))
       run.cfg.timing?.({
         type: 'agent',
         provider: 'gemini',
@@ -232,6 +238,7 @@ export class GeminiAgentHost {
         tools: parts.filter((p) => p.functionCall).map((p) => p.functionCall!.name),
         ok
       })
+    }
     try {
       const f = run.cfg.fetch ?? fetch
       const res = await f(`${run.cfg.base ?? GEMINI_BASE}/models/${encodeURIComponent(run.cfg.model)}:streamGenerateContent?alt=sse`, {

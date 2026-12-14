@@ -32,6 +32,7 @@ const store = new JsonStore(dataDir)
 // the browser dev server has no keychain: API keys come from its own environment
 const providers = new Providers({ dataDir: () => dataDir, key: (p) => (p === 'google' ? process.env.GEMINI_API_KEY : p === 'openai' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY) || null })
 const fakeAgents = new FakeAgentHost(120)
+void loadSettings(store).then((s) => providers.setDebug(s), () => {})
 const code = new CodeRunner()
 /** which host runs each chat (the provider can change between chats) */
 const fakeChats = new Set<string>()
@@ -68,8 +69,18 @@ const server = createServer((req, res) => {
           return send(res, 200, { version: '0.1.0', dataDir, platform: process.platform, backend: 'http' })
         case 'GET /api/settings':
           return send(res, 200, await loadSettings(store))
-        case 'PATCH /api/settings':
-          return send(res, 200, await saveSettings(store, await body(req)))
+        case 'PATCH /api/settings': {
+          const next = await saveSettings(store, await body(req))
+          providers.setDebug(next)
+          return send(res, 200, next)
+        }
+        case 'GET /api/debug/inputs':
+          return send(res, 200, await providers.inputLog.list(Number(url.searchParams.get('limit')) || 300))
+        case 'GET /api/debug/input':
+          return send(res, 200, await providers.inputLog.get(url.searchParams.get('id') ?? ''))
+        case 'POST /api/debug/inputs/clear':
+          await providers.inputLog.clear()
+          return send(res, 200, { ok: true })
         case 'GET /api/store':
           return send(res, 200, { data: await store.read(url.searchParams.get('name') ?? '') })
         case 'PUT /api/store':

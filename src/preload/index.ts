@@ -86,6 +86,9 @@ const api = {
   gitlab: (op: unknown) => ipcRenderer.invoke('gitlab:run', op),
   info: () => ipcRenderer.invoke('app:info'),
   systemIdleSec: () => ipcRenderer.invoke('app:idle'),
+  modelInputs: (limit?: number) => ipcRenderer.invoke('debug:inputs', limit),
+  modelInput: (id: string) => ipcRenderer.invoke('debug:input', id),
+  clearModelInputs: () => ipcRenderer.invoke('debug:inputs:clear'),
   onBeforeQuit(fn: () => Promise<void>) {
     ipcRenderer.removeAllListeners('app:before-quit')
     ipcRenderer.on('app:before-quit', () => {

@@ -6880,3 +6880,137 @@ svg.pace {
 .fill-code .blank.wrong {
   border-bottom-color: var(--bad);
 }
+
+/* Debug mode: model inputs (components/ModelInputs.tsx) */
+.mi-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 16px;
+  min-height: 0;
+  height: min(72vh, 900px);
+}
+.mi-list {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding-right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mi-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: none;
+  border: 1px solid transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mi-item:hover {
+  background: var(--accent-soft);
+}
+.mi-item.on {
+  background: var(--brand-soft);
+  border-color: var(--line-2);
+}
+.mi-detail {
+  overflow: auto;
+  min-width: 0;
+  padding-right: 4px;
+}
+.mi-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.mi-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  color: var(--muted);
+}
+.mi-stats b {
+  color: var(--text);
+}
+.mi-group {
+  margin-bottom: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.mi-group-head,
+.mi-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 64px 56px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.mi-group-head {
+  font-weight: 600;
+  padding: 4px 6px;
+}
+.mi-group-head > span:first-child {
+  grid-column: 1 / 3;
+}
+.mi-row {
+  width: 100%;
+  padding: 4px 6px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mi-row.static {
+  cursor: default;
+}
+.mi-row:not(.static):hover,
+.mi-row.open {
+  background: var(--accent-soft);
+}
+.mi-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mi-num,
+.mi-pct {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.mi-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+.mi-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+.mi-text {
+  margin: 4px 6px 10px;
+  padding: 10px 12px;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}

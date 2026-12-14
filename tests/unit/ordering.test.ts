@@ -40,9 +40,9 @@ function learner(statuses: Record<string, ConceptStatus>, due: string[] = []): L
 }
 
 describe('conceptOrder without exam work', () => {
-  it('follows the course: refreshers last, core first, then chapter and map order', () => {
+  it('follows the course: refreshers last, then chapter, core first within a chapter, then map order', () => {
     const cs = [concept('r', [], { chapter: 0 }), concept('x', [], { chapter: 1, tier: 'extra' }), concept('b', [], { chapter: 2 }), concept('a', [], { chapter: 1 })]
-    expect(conceptOrder(cs, learner({}))).toEqual(['a', 'b', 'x', 'r'])
+    expect(conceptOrder(cs, learner({}))).toEqual(['a', 'x', 'b', 'r'])
   })
 
   it('offers a concept once its prerequisites are developing, and ignores prerequisites the map does not know', () => {
@@ -65,13 +65,12 @@ describe('conceptOrder with problem sets and mock exams', () => {
     expect(ranked[1].value).toBe(0)
   })
 
-  it('prefers the concept that brings a set closest to solvable at equal value', () => {
-    const two = [concept('a', [], ex('s1')), concept('b', [], ex('s2')), concept('c', [], ex('s2'))]
+  it('teaches for the earlier set first, then in course order', () => {
+    const two = [concept('b', [], ex('s2')), concept('a', [], ex('s1')), concept('c', [], ex('s2'))]
     const ranked = rankConcepts(two, learner({ c: 'introduced' }), { materials, prep: emptyPrep() })
-    // a and b each lead to one topic and finish their set: course order; c (started, covered) leads to none
+    // a is Serie 1's, b Serie 2's; c (started, covered) leads to none
     expect(ranked.map((r) => r.concept.id)).toEqual(['a', 'b', 'c'])
-    const three = [concept('a', [], ex('s1')), concept('a2', [], ex('s1')), concept('b', [], ex('s2'))]
-    expect(conceptOrder(three, learner({}), { materials, prep: emptyPrep() })[0]).toBe('b')
+    expect(ranked[1].towards?.material.id).toBe('s2')
   })
 
   it('gives the same order on the map, the Course tab and the study plan', () => {
@@ -105,26 +104,33 @@ describe('one set at a time', () => {
     expect(conceptOrder(cs, learner({}), ctx)[0]).toBe('f')
   })
 
-  it('targets the set with the fewest concepts left, and teaches only what it needs next', () => {
+  it('targets the earliest set not solvable yet, and teaches only what it needs next', () => {
     const l = learner({ f: 'developing' })
-    expect(targetWork(cs, l, ctx)?.work.material.id).toBe('s2')
+    expect(targetWork(cs, l, ctx)?.work.material.id).toBe('s1')
     const ranked = rankConcepts(cs, l, ctx)
-    expect(ranked[0].concept.id).toBe('b')
+    expect(ranked.slice(0, 3).map((r) => r.concept.id)).toEqual(['a1', 'a2', 'a3'])
     expect(ranked[0]).toMatchObject({ target: true, direct: true })
-    expect(ranked[0].towards?.material.id).toBe('s2')
+    expect(ranked[0].towards?.material.id).toBe('s1')
+    // then Serie 2, then Serie 3, not by how many sets a concept serves
+    expect(ranked.slice(3, 6).map((r) => r.concept.id)).toEqual(['b', 'c1', 'c2'])
   })
 
-  it('prefers an earlier set when it needs about as much', () => {
-    // Serie 2 needs 2 concepts (f, b): far fewer than Serie 1 (4), so it wins although it comes later
-    expect(targetWork(cs, learner({}), ctx)?.work.material.id).toBe('s2')
-    const close = [concept('p1', [], ex('s1')), concept('p2', [], ex('s1')), concept('p3', [], ex('s1')), concept('p4', [], ex('s1')), concept('p5', [], ex('s1')), concept('q1', [], ex('s2')), concept('q2', [], ex('s2')), concept('q3', [], ex('s2')), concept('q4', [], ex('s2'))]
-    // Serie 1 needs 5, Serie 2 needs 4: 5 <= 4 + floor(4 * 0.25), so the earlier Serie 1
-    expect(targetWork(close, learner({}), ctx)?.work.material.id).toBe('s1')
-    expect(conceptOrder(close, learner({}), ctx).slice(0, 5)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5'])
+  it('goes in course order even when a later set needs far less', () => {
+    // Serie 2 needs 2 concepts (f, b), Serie 1 needs 4: still Serie 1 first
+    expect(targetWork(cs, learner({}), ctx)?.work.material.id).toBe('s1')
+    // within the target, the lectures' order: chapter 2 before chapter 5, whatever the map lists first
+    const late = [concept('p5', [], { chapter: 5, ...ex('s1') }), concept('p2', [], { chapter: 2, ...ex('s1') }), concept('q', [], { chapter: 1, ...ex('s2') })]
+    expect(conceptOrder(late, learner({}), ctx)).toEqual(['p2', 'p5', 'q'])
+  })
+
+  it('orders sets by their number, not alphabetically or by platform', () => {
+    const mixed = [set('s10', 'Serie 10'), set('s9', 'NumCS Serie 9'), set('s2', 'Serie 2')]
+    const cs2 = [concept('x', [], ex('s10')), concept('y', [], ex('s9')), concept('w', [], ex('s2'))]
+    expect(conceptOrder(cs2, learner({}), { materials: mixed, prep: emptyPrep() })).toEqual(['w', 'y', 'x'])
   })
 
   it('stays on the target until it is solvable, then moves to the next set', () => {
-    // Serie 2 is solvable; Serie 1 needs a2, a3 (2) and Serie 3 needs c1, c2 (2): a tie, the earlier Serie 1
+    // Serie 2 is solvable; Serie 1 still needs a2, a3: it stays the target
     const l = learner({ f: 'developing', b: 'introduced', a1: 'introduced' })
     expect(solveNext(cs, l, ctx)?.material.id).toBe('s2')
     expect(targetWork(cs, l, ctx)?.work.material.id).toBe('s1')

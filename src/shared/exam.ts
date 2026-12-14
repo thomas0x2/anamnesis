@@ -2,6 +2,7 @@
 // before it, and checking the learner's own solutions. A graded solution is evidence like an answered
 // item: each task updates the concepts it tests (mastery, memory, misconceptions), weighted by how
 // much help the learner had.
+import { sequenceNumber } from './courseMap'
 import { applyEvidence, getConcept, recordMisconception, type EvidenceInput } from './mastery'
 import { milestoneReward } from './rewards'
 import type { CodeExpertLink, CodeExpertSeries, GitLabExercise, GitLabLink, NotebookFile, TaskTopics, Course, ExamPrep, LearnerModel, Material, OnlineTask, RewardEvent, Submission, WorkHelp, WorkRecord, WorkTask } from './types'
@@ -165,7 +166,11 @@ export const isOnlineId = (id: string): boolean => id.startsWith('ot_')
 export const onlineTask = (prep: Pick<ExamPrep, 'online'>, id: string): OnlineTask | null => prep.online.find((t) => t.id === id) ?? null
 
 // ---------------------------------------------------------------- what there is to do
-const byTitle = (a: Material, b: Material): number => a.title.localeCompare(b.title, undefined, { numeric: true }) || a.addedAt.localeCompare(b.addedAt)
+/** Where a set sits in the course: the series, sheet or week number in its title or file name (see sequenceNumber), numberless ones last. */
+const seqOf = (m: Material): number => sequenceNumber(m.title) ?? (m.fileName ? sequenceNumber(m.fileName) : null) ?? Infinity
+/** Course order: by position in the course (Serie 2 before Serie 10, whatever the platform calls it), then by title. */
+const byTitle = (a: Material, b: Material): number =>
+  (seqOf(a) === seqOf(b) ? 0 : seqOf(a) - seqOf(b)) || a.title.localeCompare(b.title, undefined, { numeric: true }) || a.addedAt.localeCompare(b.addedAt)
 
 /**
  * Problem sets are materials of kind "exercises", mock exams those of kind "exam", plus the tasks added as living

@@ -122,7 +122,7 @@ describe('planSets', () => {
     expect(out.map((s) => s.material.id)).toEqual(['s2', 's3'])
   })
 
-  it('suggests solving the solvable set first, then learning the topic that brings the next set closest to solvable', () => {
+  it('suggests solving the solvable set first, then learning the next topic of the next set in course order', () => {
     const p = planCourse(snap({ concepts, materials, learner: l, prep: { examDate: iso(at(60)), problemSets: 3 } }), NOW, null)
     expect(p.steps.map((s) => s.kind)).toEqual(['solve', 'learn'])
     expect(p.steps[0]).toMatchObject({ title: 'Solve Serie 1', materialId: 's1' })

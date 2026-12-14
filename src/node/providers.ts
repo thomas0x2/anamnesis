@@ -2,7 +2,8 @@
 // Claude Code CLI, Gemini through the Gemini API (API key) or the Gemini CLI, or OpenAI's API.
 // Used by the desktop app and the browser dev server.
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from '../shared/agentTypes'
 import { GEMINI_DEFAULT_MODEL, MODEL_SUGGESTIONS, OPENAI_DEFAULT_MODEL, routeFor, type Route } from '../shared/models'
 import type { KeyProvider, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResult, Provider, Settings } from '../shared/types'
@@ -17,6 +18,8 @@ import { cancelOpenAI, listOpenAIModels, runOpenAI, testOpenAI, type OpenAIConfi
 import { OpenAIAgentHost } from './openaiAgent'
 import { errorLog, fullDetail, type ErrorLog, type ErrorRecord } from './errorDetail'
 import { timingLog, type TimingLog } from './timing'
+import { inputRecord, InputLogFile, type InputLog } from './inputLog'
+import { fileTokens, section, systemSections, type InputSection } from '../shared/modelInputs'
 
 export interface ProviderDeps {
   dataDir: () => string
@@ -39,10 +42,41 @@ export class Providers {
   private hostOf = new Map<string, Host>()
   private readonly timing: TimingLog
   private readonly errors: ErrorLog
+  /** debug mode: every call's input (Settings → Debug → Log model inputs) */
+  readonly inputLog: InputLogFile
+  private debug = false
+  private readonly inputs: InputLog
 
   constructor(private readonly deps: ProviderDeps) {
     this.timing = deps.timing ?? timingLog(deps.dataDir)
     this.errors = deps.errors ?? errorLog(deps.dataDir)
+    this.inputLog = new InputLogFile(deps.dataDir)
+    this.inputs = { on: () => this.debug, write: (r) => {
+        if (this.debug) this.inputLog.write(r)
+      }
+    }
+  }
+
+  /** Debug mode follows the settings (also for agents already running). */
+  setDebug(s: Pick<Settings, 'debug'> | null | undefined): void {
+    this.debug = !!s?.debug?.modelInputs
+  }
+
+  /** The sections of a one-shot call: system prompt, prompt, answer schema and the learner's files. */
+  private async callSections(req: LlmRequest, provider: Provider): Promise<InputSection[]> {
+    const out = [...systemSections(req.system), section('prompt', 'Prompt', req.prompt), section('schema', 'Answer schema', JSON.stringify(req.schema))]
+    for (const p of req.files ?? []) {
+      const name = p.split(/[\\/]/).pop() ?? p
+      const ext = extname(p).toLowerCase()
+      const bytes = await readFile(p).catch(() => null)
+      if (!bytes) continue
+      if (ext === '.pdf' || ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic'].includes(ext)) {
+        const mime = ext === '.pdf' ? 'application/pdf' : `image/${ext === '.jpg' ? 'jpeg' : ext.slice(1)}`
+        const f = fileTokens(provider, mime, bytes.toString('base64'))
+        out.push({ ...section('files', `${name} (${f.label})`, `(${f.label})`), tokens: f.tokens, chars: bytes.length, rough: true })
+      } else out.push(section('files', name, bytes.toString('utf8')))
+    }
+    return out
   }
 
   /** Logs a failure and returns the full text behind "Copy details" (who failed, when, what the provider said). */
@@ -74,7 +108,8 @@ export class Providers {
       auth,
       apiKey: auth === 'api-key' ? this.deps.key('anthropic') : null,
       workDir: join(this.deps.dataDir(), 'claude-workdir'),
-      timing: this.timing
+      timing: this.timing,
+      inputs: this.inputs
     }
   }
 
@@ -94,7 +129,8 @@ export class Providers {
       effort: route?.effort ?? null,
       timeoutSec: s.cli.timeoutSec,
       workDir: join(this.deps.dataDir(), 'gemini-cli'),
-      timing: this.timing
+      timing: this.timing,
+      inputs: this.inputs
     }
   }
 
@@ -105,8 +141,10 @@ export class Providers {
 
   /** Run a structured call on the provider of its task; the task's model and effort win over the request's. */
   async generate(req: LlmRequest, s: Settings, onEvent: (e: LlmEvent) => void): Promise<LlmResult & { route: Route }> {
+    this.setDebug(s)
     const route = routeFor(req.kind, s, req.effort)
     const r = { ...req, model: route.model || null, effort: route.effort }
+    const sent = this.debug && req.kind !== 'test' ? this.callSections(req, route.provider).catch(() => null) : null
     const started = Date.now()
     let firstAt: number | null = null
     const watch = (e: LlmEvent): void => {
@@ -123,6 +161,11 @@ export class Providers {
         : await runClaude(r, this.cliConfig(s, route), watch)
     if (req.kind !== 'test')
       this.timing({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, firstMs: firstAt === null ? null : firstAt - started, totalMs: Date.now() - started, ...(out.usage ?? {}), ok: out.ok })
+    const sections = await sent
+    if (sections)
+      this.inputs.write(
+        inputRecord({ type: 'call', provider: route.provider, via: route.provider === 'claude' || (route.provider === 'gemini' && this.viaCli(s)) ? 'cli' : 'api', model: out.model ?? (route.model || null), kind: req.kind, sections, usage: out.usage, ok: out.ok })
+      )
     if (!out.ok && out.errorKind !== 'cancelled') {
       const errorDetail = this.failed({ type: 'call', provider: route.provider, model: out.model ?? (route.model || null), kind: req.kind, errorKind: out.errorKind, message: out.error ?? 'The call failed.', detail: out.errorDetail })
       return { ...out, errorDetail, route }
@@ -165,6 +208,7 @@ export class Providers {
   }
 
   async agentStart(req: AgentStartRequest, s: Settings, emit: (e: AgentEvent) => void): Promise<{ ok: boolean; error?: string; errorKind?: LlmErrorKind; errorDetail?: string }> {
+    this.setDebug(s)
     const route = routeFor('chat', s, req.effort ?? null)
     const model = route.provider === 'openai' ? route.model || OPENAI_DEFAULT_MODEL : route.model || null
     const r = await this.startAgent(req, s, route, this.watchAgent(req.chatId, route.provider, model, emit))
@@ -182,11 +226,11 @@ export class Providers {
     if (route.provider === 'openai') {
       this.hostOf.set(req.chatId, this.openaiAgents)
       const c = this.openaiConfig(s, route)
-      return this.openaiAgents.start({ ...r, model: c.model }, { ...c, historyDir: this.openaiHistoryDir, timing: this.timing }, emit)
+      return this.openaiAgents.start({ ...r, model: c.model }, { ...c, historyDir: this.openaiHistoryDir, timing: this.timing, inputs: this.inputs }, emit)
     }
     if (route.provider === 'gemini') {
       this.hostOf.set(req.chatId, this.geminiAgents)
-      return this.geminiAgents.start(r, { apiKey: this.deps.key('google'), model: route.model, effort: route.effort, historyDir: this.historyDir, fetch: this.deps.fetch, timing: this.timing }, emit)
+      return this.geminiAgents.start(r, { apiKey: this.deps.key('google'), model: route.model, effort: route.effort, historyDir: this.historyDir, fetch: this.deps.fetch, timing: this.timing, inputs: this.inputs }, emit)
     }
     // a chat that ran on Gemini or OpenAI has no Claude Code session to resume: start a fresh one with the same id
     const file = req.resume ? `${req.resume.replace(/[^\w-]/g, '_').slice(0, 80)}.json` : ''

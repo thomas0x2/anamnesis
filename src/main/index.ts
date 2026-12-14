@@ -154,6 +154,7 @@ app.on('will-quit', () => {
 })
 
 function registerIpc(): void {
+  void loadSettings(store).then((s) => providers.setDebug(s), () => {})
   ipcMain.handle('agent:start', async (event, req: AgentStartRequest) => {
     const settings = await loadSettings(store)
     const fake = settings.provider === 'demo' || process.env.ANAMNESIS_FAKE === '1'
@@ -225,7 +226,14 @@ function registerIpc(): void {
   ipcMain.handle('store:write', (_e, name: string, data: unknown) => store.write(name, data))
   ipcMain.handle('store:list', (_e, prefix: string) => store.list(prefix))
   ipcMain.handle('settings:get', () => loadSettings(store))
-  ipcMain.handle('settings:set', (_e, patch: DeepPartial<Settings>) => saveSettings(store, patch))
+  ipcMain.handle('settings:set', async (_e, patch: DeepPartial<Settings>) => {
+    const next = await saveSettings(store, patch)
+    providers.setDebug(next)
+    return next
+  })
+  ipcMain.handle('debug:inputs', (_e, limit: unknown) => providers.inputLog.list(typeof limit === 'number' ? limit : 300))
+  ipcMain.handle('debug:input', (_e, id: unknown) => providers.inputLog.get(String(id)))
+  ipcMain.handle('debug:inputs:clear', () => providers.inputLog.clear())
   ipcMain.handle('script:read', async () => {
     const s = await loadSettings(store)
     if (!s.script.path) return null

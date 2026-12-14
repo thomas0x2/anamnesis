@@ -12,9 +12,12 @@ import { applyAuth, authProblem, buildEnv, quietEnv, resolveClaudePath, type Cli
 import { McpBridge, type McpEndpoint } from './mcpBridge'
 import { cliResultDetail, exitDetail, thrownDetail } from './errorDetail'
 import { claudeUsage } from './timing'
+import { inputRecord } from './inputLog'
+import { H, section, systemSections, toolSections, type InputSection } from '../shared/modelInputs'
 
 interface Pending {
   resolve: (r: AgentToolResult) => void
+  name: string
 }
 
 interface Running {
@@ -30,6 +33,8 @@ interface Running {
   firstAt: number | null
   tools: string[]
   usage: Record<string, unknown>
+  /** debug mode: what went in since the last model round trip (the message, tool results) */
+  newInput: InputSection[]
 }
 
 function classify(text: string): LlmErrorKind {
@@ -98,7 +103,7 @@ export class AgentHost {
     const endpoint = await this.bridge.register(chatId, req.tools, (name, args, signal) => {
       const callId = `call_${++this.calls}_${Date.now().toString(36)}`
       return new Promise<AgentToolResult>((resolve) => {
-        pending.set(callId, { resolve })
+        pending.set(callId, { resolve, name })
         signal.addEventListener('abort', () => {
           if (!pending.delete(callId)) return
           emit({ chatId, type: 'tool_cancel', callId })
@@ -120,7 +125,7 @@ export class AgentHost {
     env.CLAUDE_CODE_DISABLE_MCP_TASKS = '1'
     // the app keeps the learner model; no Claude Code memory or CLAUDE.md files in the tutor (quietEnv)
     const child = spawn(bin, agentArgs(req, cfg, sysFile, endpoint), { cwd: cfg.workDir, env, stdio: ['pipe', 'pipe', 'pipe'] })
-    const run: Running = { child, endpoint, pending, sysFile, busy: false, queue: [], stopped: false, inputAt: 0, firstAt: null, tools: [], usage: {} }
+    const run: Running = { child, endpoint, pending, sysFile, busy: false, queue: [], stopped: false, inputAt: 0, firstAt: null, tools: [], usage: {}, newInput: [] }
     this.agents.set(chatId, run)
     emit({ chatId, type: 'status', status: 'starting' })
 
@@ -163,6 +168,11 @@ export class AgentHost {
             tools: run.tools,
             ok: true
           })
+          if (cfg.inputs?.on()) {
+            const sections = [...systemSections(req.system), ...toolSections(req.tools), ...run.newInput]
+            cfg.inputs.write(inputRecord({ type: 'agent', provider: 'claude', via: 'cli', model: lastModel, chatId, sections, usage: claudeUsage(run.usage), ok: true }))
+          }
+          run.newInput = []
         }
         else if (ev?.type === 'content_block_start') {
           const cb = ev.content_block as Record<string, unknown>
@@ -253,6 +263,7 @@ export class AgentHost {
   private write(run: Running, text: string): void {
     run.busy = true
     run.inputAt = Date.now()
+    run.newInput = [section('history', H.newUser, text)]
     const msg = { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }
     run.child.stdin.write(JSON.stringify(msg) + '\n', 'utf8')
   }
@@ -271,6 +282,7 @@ export class AgentHost {
     const entry = p?.get(callId)
     if (!entry) return false
     p!.delete(callId)
+    this.agents.get(chatId)!.newInput.push(section('history', H.result(entry.name), result.isError ? `Error: ${result.text}` : result.text))
     // the model's next round trip starts once the last pending call is answered
     if (!p!.size) this.agents.get(chatId)!.inputAt = Date.now()
     entry.resolve(result)

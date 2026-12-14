@@ -331,8 +331,8 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
     })
   }
 
-  // learn the next concept of the set the order works towards (see ordering.ts): the one with the fewest
-  // concepts left to learn, prerequisites first
+  // learn the next concept of the set the order works towards (see ordering.ts): the earliest set not
+  // solvable yet, in course order, prerequisites first
   const top = rankConcepts(course.concepts, learner, ctx)[0]
   if (top) {
     const id = top.concept.id
@@ -349,7 +349,7 @@ export function planCourse(snap: CourseSnapshot, now: Date, days: StudyDays | nu
         : rest
           ? `${w.material.title} still needs it and ${rest === 1 ? 'one more topic' : `${rest} more topics`}.`
           : `It is the last topic ${w.material.title} needs: after it you can solve the whole ${w.kind === 'exam' ? 'exam' : 'set'}.`
-      if (top.target) why += ` One ${w.kind === 'exam' ? 'mock exam' : 'set'} at a time: it is the closest to solvable.`
+      if (top.target) why += ` One ${w.kind === 'exam' ? 'mock exam' : 'set'} at a time: the next one in the course.`
       else if (top.value >= 3) why += ` It leads to ${top.value} topics across your problem sets and mock exams.`
     }
     const again = needsReteach(learner.concepts[id])

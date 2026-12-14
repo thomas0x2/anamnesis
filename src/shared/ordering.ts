@@ -2,23 +2,19 @@
 // the mind view, onboarding and "what next" after a session all read it from here.
 //
 // A concept is ready to learn once every prerequisite is at least developing (and it is not itself).
-// The order works towards one problem set (or mock exam) at a time, so a set unlocks every few hours
-// instead of progress spreading thin over all of them:
+// The order follows the course: one problem set (or mock exam) at a time, in course order (Serie 1, then
+// Serie 2, ...), and within it the lectures' order, so the learner moves through the course as it is taught:
 // 1. A slipped concept (missed twice, see needsReteach) is reteached first.
-// 2. The target: of the sets and mocks not done yet that still miss topics, the one with the fewest
-//    concepts left to learn (its missing topics and every prerequisite of them not yet developing).
-//    When an earlier one is close to that (within TARGET_SLACK), the earlier one: Serie 3 before Serie 7.
-//    Problem sets come before mock exams at a tie. The ready concepts the target still needs come first,
-//    so prerequisites are taught first and only what that set needs.
-// 3. Then the rest by exam value: how many topics of the sets and mocks not done yet a concept leads to
-//    (itself, or a missing topic that builds on it), counted once per set or mock; a concept no set
-//    needs counts zero, so it comes last.
-// 4. Then the one that brings a set or mock closest to solvable, then the course's own order: refreshers
-//    (chapter 0) last, core before support before extra, by chapter, by the order of the course map.
+// 2. The target: the earliest set not done yet that still misses topics (problem sets in course order,
+//    then mock exams). The ready concepts it still needs (its missing topics and every prerequisite of them
+//    not yet developing) come first, so prerequisites are taught first and only what that set needs.
+// 3. Then the concepts the next sets need, by the earliest set each leads to (itself, or a missing topic
+//    that builds on it); a concept no open set needs comes after them.
+// 4. Within each of those, the course's own order: refreshers (chapter 0) last, then by chapter, core
+//    before support before extra, then the order of the course map (the lectures' reading order).
 // Once the target's topics are all covered it is solvable: the plan then suggests solving it before
 // learning on (see solveNext and planCourse), and the next set becomes the target.
-// Without linked problem sets there is no target and every value is zero, so the order is simply the
-// course's own order.
+// Without linked problem sets there is no target, so the order is simply the course's own order.
 //
 // Optional concepts: a concept that no problem set or mock exam practises (done or not), and that none of
 // the practised ones builds on, is optional. With "Skip optional concepts" on (a setting, on by default)
@@ -50,7 +46,7 @@ export interface RankedConcept {
   concept: CourseConcept
   /** set and mock topics it leads to (see above) */
   value: number
-  /** the set or mock it brings closest to solvable, if any needs it */
+  /** the earliest open set or mock it leads to, if any needs it */
   towards: OpenWork | null
   /** it is itself one of the topics `towards` is missing (otherwise one of them builds on it) */
   direct: boolean
@@ -117,9 +113,6 @@ export function readyConcepts(concepts: CourseConcept[], learner: LearnerModel):
   return concepts.filter((c) => slipped(learner, c.id) || (rankOf(learner, c.id) < 2 && c.requires.every((r) => !known.has(r) || rankOf(learner, r) >= 2)))
 }
 
-/** An earlier set or mock still wins as the target when it needs at most this share more concepts (rounded down). */
-export const TARGET_SLACK = 0.25
-
 /** The concepts a missing topic still waits on: itself and every prerequisite (that the map knows) not yet developing. */
 function waitsOn(byId: Map<string, CourseConcept>, learner: LearnerModel, id: string): Set<string> {
   const seen = new Set<string>()
@@ -140,25 +133,18 @@ export interface Target {
 }
 
 /**
- * The set or mock to work towards now (see above): of the open ones that still miss topics, the one with
- * the fewest concepts left to learn, or an earlier one within TARGET_SLACK of that. Null when none is
- * linked to concepts or every one is already solvable.
+ * The set or mock to work towards now (see above): the earliest open one, in course order, that still
+ * misses topics. Null when none is linked to concepts or every one is already solvable.
  */
 export function targetWork(concepts: CourseConcept[], learner: LearnerModel, ctx: ExamContext | null, work?: OpenWork[]): Target | null {
   if (!ctx) return null
   const byId = new Map(concepts.map((c) => [c.id, c]))
   // openWork lists the problem sets in course order, then the mock exams
-  const cands = (work ?? openWork(concepts, learner, ctx))
-    .filter((w) => w.missing.length)
-    .map((w) => {
-      const needs = new Set<string>()
-      for (const m of w.missing) for (const c of waitsOn(byId, learner, m)) needs.add(c)
-      return { work: w, needs }
-    })
-  if (!cands.length) return null
-  const least = Math.min(...cands.map((c) => c.needs.size))
-  const limit = least + Math.floor(least * TARGET_SLACK)
-  return cands.find((c) => c.needs.size <= limit) ?? null
+  const w = (work ?? openWork(concepts, learner, ctx)).find((x) => x.missing.length)
+  if (!w) return null
+  const needs = new Set<string>()
+  for (const m of w.missing) for (const c of waitsOn(byId, learner, m)) needs.add(c)
+  return { work: w, needs }
 }
 
 /** The first set (then mock) not done yet whose topics are all covered: the one to solve before learning on. */
@@ -175,45 +161,48 @@ export function rankConcepts(concepts: CourseConcept[], learner: LearnerModel, c
   const byId = new Map(concepts.map((c) => [c.id, c]))
   const order = new Map(concepts.map((c, i) => [c.id, i]))
   const value = new Map<string, number>()
-  const best = new Map<string, { w: OpenWork; direct: boolean }>()
+  /** the earliest open set or mock each concept leads to (index in work), and whether it is itself a topic of it */
+  const first = new Map<string, { i: number; direct: boolean }>()
 
   const work = ctx ? openWork(concepts, learner, ctx) : []
   const paths = new Map<string, Set<string>>()
-  for (const w of work) {
+  work.forEach((w, i) => {
     for (const m of w.missing) {
       if (!paths.has(m)) paths.set(m, waitsOn(byId, learner, m))
       for (const c of paths.get(m)!) {
         if (!readyIds.has(c)) continue
         value.set(c, (value.get(c) ?? 0) + 1)
-        const cur = best.get(c)
+        const cur = first.get(c)
         const direct = w.missing.includes(c)
-        // closest to solvable first; at a tie, the set it is itself a topic of, then the earlier set
-        if (!cur || w.missing.length < cur.w.missing.length || (w.missing.length === cur.w.missing.length && direct && !cur.direct)) best.set(c, { w, direct })
+        if (!cur || (cur.i === i && direct && !cur.direct)) first.set(c, { i, direct })
       }
     }
-  }
-  // the target set: what it still needs goes first, and that is the set each of them leads towards
+  })
+  // the target set is the earliest that still misses topics, so what it needs already leads to it
   const target = targetWork(concepts, learner, ctx, work)
   const inTarget = (id: string): boolean => !!target?.needs.has(id)
-  if (target) for (const id of target.needs) if (readyIds.has(id)) best.set(id, { w: target.work, direct: target.work.missing.includes(id) })
+  const setIndex = (id: string): number => first.get(id)?.i ?? Infinity
 
-  const missingOf = (id: string): number => best.get(id)?.w.missing.length ?? Infinity
   const chapter = (c: CourseConcept): number => c.chapter || 99
   return ready
     .sort(
       (a, b) =>
         // a slipped concept is reteached first: later topics and the open work build on it
         Number(slipped(learner, b.id)) - Number(slipped(learner, a.id)) ||
-        // one set at a time: what the target still needs before anything else
+        // one set at a time, in course order: what the target still needs before anything else
         Number(inTarget(b.id)) - Number(inTarget(a.id)) ||
-        (value.get(b.id) ?? 0) - (value.get(a.id) ?? 0) ||
-        missingOf(a.id) - missingOf(b.id) ||
+        // then what the next sets need, the earlier set first (equal for the target's own needs)
+        (setIndex(a.id) === setIndex(b.id) ? 0 : setIndex(a.id) - setIndex(b.id)) ||
+        // within that, the course's own order
         Number(a.chapter === 0) - Number(b.chapter === 0) ||
-        (TIER[a.tier] ?? 0) - (TIER[b.tier] ?? 0) ||
         chapter(a) - chapter(b) ||
+        (TIER[a.tier] ?? 0) - (TIER[b.tier] ?? 0) ||
         (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
     )
-    .map((c) => ({ concept: c, value: value.get(c.id) ?? 0, towards: best.get(c.id)?.w ?? null, direct: best.get(c.id)?.direct ?? false, target: inTarget(c.id) }))
+    .map((c) => {
+      const f = first.get(c.id)
+      return { concept: c, value: value.get(c.id) ?? 0, towards: f ? work[f.i] : null, direct: f?.direct ?? false, target: inTarget(c.id) }
+    })
 }
 
 /** Just the ids, best first. */

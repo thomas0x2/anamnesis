@@ -38,6 +38,8 @@ export interface ModelInputRecord {
   /** what the provider reported for this call */
   promptTokens?: number | null
   cachedTokens?: number | null
+  /** written to the prompt cache on this call (OpenAI) */
+  cacheWriteTokens?: number | null
   outputTokens?: number | null
   ok: boolean
   /** what is sent but not visible here, or how to read the numbers */

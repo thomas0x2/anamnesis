@@ -8,7 +8,7 @@ import { openaiCost } from '../shared/models'
 import type { Effort, LlmErrorKind } from '../shared/types'
 import { sseJson } from './gemini'
 import { eventDetail, thrownDetail } from './errorDetail'
-import { failedResponse, NO_KEY, OPENAI_BASE, openaiError, openaiSchema, openaiStreamError, openaiUsage, reasoningOf, stopReason, type OpenAIItem } from './openai'
+import { failedResponse, systemMessage, NO_KEY, OPENAI_BASE, openaiError, openaiSchema, openaiStreamError, openaiUsage, reasoningOf, stopReason, type OpenAIItem } from './openai'
 import type { TimingLog } from './timing'
 import { inputRecord, type InputLog } from './inputLog'
 import { openaiHistorySections, systemSections, toolSections } from '../shared/modelInputs'
@@ -71,8 +71,9 @@ export function inputItem(item: OpenAIItem): OpenAIItem | null {
 export function agentBody(run: Pick<Run, 'req' | 'cfg' | 'history'>): Record<string, unknown> {
   return {
     model: run.cfg.model,
-    instructions: run.req.system,
-    input: run.history,
+    // the system prompt goes in as the first developer message, not as `instructions`: from GPT-6.2 on, top-level
+    // instructions are placed after the input and billed uncached on every call
+    input: [systemMessage(run.req.system), ...run.history],
     tools: run.req.tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: openaiSchema(t.inputSchema), strict: false })),
     tool_choice: 'auto',
     ...reasoningOf(run.req.effort ?? run.cfg.effort),

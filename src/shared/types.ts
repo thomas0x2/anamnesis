@@ -933,7 +933,7 @@ export interface LlmResult {
   durationMs?: number
   costUsd?: number | null
   /** token counts, where the provider reports them (for the timing log) */
-  usage?: { promptTokens: number | null; cachedTokens: number | null; outputTokens: number | null }
+  usage?: { promptTokens: number | null; cachedTokens: number | null; cacheWriteTokens?: number | null; outputTokens: number | null }
 }
 
 export interface LlmTestResult {

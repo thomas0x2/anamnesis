@@ -82,7 +82,7 @@ export function inputRecord(x: {
   kind?: string
   chatId?: string
   sections: InputSection[]
-  usage?: { promptTokens?: number | null; cachedTokens?: number | null; outputTokens?: number | null }
+  usage?: { promptTokens?: number | null; cachedTokens?: number | null; cacheWriteTokens?: number | null; outputTokens?: number | null }
   ok: boolean
 }): Omit<ModelInputRecord, 'id' | 'at'> {
   const { usage, ...rest } = x

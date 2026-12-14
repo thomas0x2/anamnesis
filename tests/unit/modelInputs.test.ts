@@ -117,3 +117,14 @@ describe('model input log', () => {
     host.stop('c')
   })
 })
+
+describe('OpenAI cache accounting', () => {
+  it('reads cache writes and bills them at 1.25× input', async () => {
+    const { openaiUsage } = await import('../../src/node/openai')
+    const { openaiCost } = await import('../../src/shared/models')
+    const u = openaiUsage({ input_tokens: 20000, output_tokens: 1000, input_tokens_details: { cached_tokens: 16000, cache_write_tokens: 3000 } })
+    expect(u).toEqual({ promptTokens: 20000, cachedTokens: 16000, cacheWriteTokens: 3000, outputTokens: 1000 })
+    // gpt-6.2-sol: $2 in, $0.10 cached, $10 out per million
+    expect(openaiCost('gpt-6.2-sol', u)).toBeCloseTo((1000 * 2 + 3000 * 2.5 + 16000 * 0.1 + 1000 * 10) / 1e6, 10)
+  })
+})

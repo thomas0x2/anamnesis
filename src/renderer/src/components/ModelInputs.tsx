@@ -77,6 +77,11 @@ function Detail({ sum }: { sum: ModelInputSummary }): ReactElement {
           <span>
             cached <b>{sum.cachedTokens == null ? '–' : fmtTokens(sum.cachedTokens)}</b>
           </span>
+          {sum.cacheWriteTokens ? (
+            <span>
+              written to cache <b>{fmtTokens(sum.cacheWriteTokens)}</b>
+            </span>
+          ) : null}
           <span>
             output <b>{sum.outputTokens == null ? '–' : fmtTokens(sum.outputTokens)}</b>
           </span>

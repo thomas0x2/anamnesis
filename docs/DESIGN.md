@@ -32,7 +32,7 @@ The renderer talks to one `Backend` interface (`src/renderer/src/backend/`) with
 * **http**: `scripts/dev-server.ts`, which does what the main process does, so the UI can run in a normal browser for development, screenshots and the end-to-end test.
 * **demo**: entirely in the browser, with localStorage and the scripted tutor (`?backend=demo`).
 
-The scripted tutor (`src/shared/fakeTutor.ts`) can also stand in for Claude in the desktop app (Settings → Tutor).
+The scripted tutor (`src/shared/fakeTutor.ts`) also stands in for every model in the desktop app when it is started with `ANAMNESIS_FAKE=1` (the end-to-end test does this).
 
 ## The tutor agent (default)
 
@@ -238,7 +238,7 @@ Removing a material (`removeMaterial`) takes out its links and tasks and the con
 
 **Prompts for learner-made courses.** `coreRules(course)` returns `CORE_RULES` unchanged for the built-in course; for other courses it swaps the course intro (name, lecturer, language of the materials), the exam format, the code language and the NumCS-specific examples, and notes that the numerical demos fit only some courses. Concept lines in prompts and in the agent's `course` tool list all sources and problem-set tasks (`conceptPlaces`), and practice items get the pages of the concept's first range.
 
-The demo tutor maps deterministically (`fakeMapOutput`: one concept per few pages, tasks linked to existing concepts), which the end-to-end test uses: it creates a course from a folder of generated PDFs, adds a file later, learns a concept in it and checks that switching back keeps the first course's progress.
+The scripted tutor maps deterministically (`fakeMapOutput`: one concept per few pages, tasks linked to existing concepts), which the end-to-end test uses: it creates a course from a folder of generated PDFs, adds a file later, learns a concept in it and checks that switching back keeps the first course's progress.
 
 ## Exam preparation
 

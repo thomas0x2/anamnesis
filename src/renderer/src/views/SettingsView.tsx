@@ -471,7 +471,6 @@ export function SettingsView(): ReactElement {
   const [confirmReset, setConfirmReset] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const save = (patch: Parameters<typeof app.saveSettings>[0]): void => void app.saveSettings(patch)
-  const isDemo = app.backend.kind === 'demo'
   const sttGemini = s.voice.sttModel === GEMINI_STT
   const sttLive = liveProvider(s.voice.sttModel)
   const sttCloud = sttGemini || !!sttLive
@@ -520,19 +519,9 @@ export function SettingsView(): ReactElement {
         <div className="panel">
           <div className="panel-title">
             <h3>Tutor</h3>
-            <span className="hint">Claude (through Claude Code) or Gemini (through the Gemini API), chosen per task</span>
+            <span className="hint">Claude, Gemini or OpenAI, chosen per task</span>
           </div>
-          <Row name="Tutor" desc="The demo tutor is a scripted stand-in for trying the interface without a model.">
-            <span className="seg">
-              <button className={s.provider === 'claude-cli' ? 'on' : ''} disabled={isDemo} onClick={() => save({ provider: 'claude-cli' })}>
-                Claude or Gemini
-              </button>
-              <button className={s.provider === 'demo' ? 'on' : ''} onClick={() => save({ provider: 'demo' })}>
-                Demo tutor
-              </button>
-            </span>
-          </Row>
-          {s.provider === 'claude-cli' && <ModelRows s={s} save={save} />}
+          <ModelRows s={s} save={save} />
           <Row name="Connection" desc="Runs a tiny request on the tutor’s provider and model.">
             <CliTest />
           </Row>
@@ -542,7 +531,7 @@ export function SettingsView(): ReactElement {
           <Row name="Claude fallback model" desc="Used automatically when the chosen Claude model is overloaded. Optional.">
             <TextSetting value={s.cli.fallbackModel ?? ''} placeholder="none" onSave={(v) => save({ cli: { fallbackModel: v || null } })} />
           </Row>
-          {s.provider === 'claude-cli' && <UsageRow auth={s.cli.auth} />}
+          <UsageRow auth={s.cli.auth} />
           <Row name="Time limit per step" desc="A step that takes longer is stopped and can be retried.">
             <span className="row" style={{ gap: 6 }}>
               <input className="input" type="number" min={60} max={900} step={30} style={{ width: 90 }} value={s.cli.timeoutSec} onChange={(e) => save({ cli: { timeoutSec: Math.max(60, Math.min(900, Number(e.target.value) || 240)) } })} />

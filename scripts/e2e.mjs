@@ -138,6 +138,37 @@ async function proofFlow(page) {
   step('proof card: the second try passes and shows the reference step')
 }
 
+/** A code fill (code completion, as on exams): one listing with the blanks inline on their lines, graded in place. */
+async function codeFillFlow(page) {
+  await nav(page, 'Tutor').click()
+  const box = page.getByRole('textbox', { name: 'Message to the tutor' })
+  await box.fill('Quiz me on assembly loops')
+  await box.press('Enter')
+  const listing = page.locator('.session .card.current pre.fill-code')
+  await listing.waitFor({ timeout: 15_000 })
+  const viewport = page.viewportSize()
+  if (shotsDir && viewport) await page.setViewportSize({ width: viewport.width, height: 1800 })
+  const card = page.locator('.session .card').filter({ has: page.locator('pre.fill-code') }).last()
+  if ((await card.locator('pre.fill-code').count()) !== 1) throw new Error('the code fill was not one listing')
+  const text = await listing.evaluate((el) => el.textContent)
+  if (!/movl \$0, %eax\n\s*\n\.Lbody:\n\s+incl %eax/.test(text ?? '')) throw new Error(`the code fill lost its lines: ${JSON.stringify(text)}`)
+  if ((await listing.locator('input.blank').count()) !== 3) throw new Error('the code fill blanks are not inside the listing')
+  await listing.getByRole('textbox', { name: 'blank 1' }).fill('jmp .Ltest')
+  await listing.getByRole('textbox', { name: 'blank 2' }).fill('cmp $0,%edi')
+  await listing.getByRole('textbox', { name: 'blank 3' }).fill('jge .Lbody')
+  if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-code-fill.png`) })
+  await card.locator('.conf-stop').nth(2).click()
+  await card.locator('.actions .btn.primary').click()
+  await card.locator('.feedback').waitFor({ timeout: 15_000 })
+  if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-code-fill-retry.png`) })
+  await listing.getByRole('textbox', { name: 'blank 3' }).fill('jl .Lbody')
+  await card.getByRole('button', { name: 'Check again' }).click()
+  await card.locator('pre.fill-code .blank.correct').nth(2).waitFor({ timeout: 15_000 })
+  if (shotsDir) await card.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-code-fill-graded.png`) })
+  if (shotsDir && viewport) await page.setViewportSize(viewport)
+  step('code fill: one contiguous listing with the blanks on their lines, graded in place')
+}
+
 /** A run block: the learner runs the tutor's code on this computer, edits it and runs it again (last: another chat slows the course-switch checks). */
 async function runBlockFlow(page) {
   await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
@@ -919,6 +950,7 @@ async function flow(page) {
   step('a model per task: switching course maps to Gemini asks for a Google key, effort levels follow the provider')
   if (!electronMode) await coursesFlow(page)
   await proofFlow(page)
+  await codeFillFlow(page)
   await runBlockFlow(page)
   if (electronMode) {
     // a dialog opened from the top bar must sit outside its window-drag region: on macOS that region

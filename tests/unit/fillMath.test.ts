@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankMatches } from '../../src/shared/grading'
 import { exprToTex, sameExpression } from '../../src/shared/mathx'
-import { isCodeTemplate } from '../../src/shared/mdtex'
+import { fillSegments, isCodeTemplate } from '../../src/shared/mdtex'
 
 describe('fill templates', () => {
   it('treats a template with $...$ math as Markdown, even with line breaks and "="', () => {
@@ -12,6 +12,40 @@ describe('fill templates', () => {
     expect(isCodeTemplate('def f(x):\n    return [[1]]')).toBe(true)
     expect(isCodeTemplate('movq $1, %rax\nmovq (%rdi), [[1]]  # $8 later')).toBe(true)
     expect(isCodeTemplate('The rate is [[1]].')).toBe(false)
+  })
+})
+
+describe('code fill templates', () => {
+  const listing = '    movl $0, %eax\n    [[1]]\n.Lbody:\n    incl %eax\n    incl %edi\n.Ltest:\n    [[2]]\n    [[3]]\n    ret'
+  const want = 'movl $0, %eax\n[[1]]\n.Lbody:\nincl %eax\nincl %edi\n.Ltest:\n[[2]]\n[[3]]\nret'.replace(/^(movl|\[\[|incl|ret)/gm, '    $1')
+
+  it('keeps a fenced listing as one code segment, prose around it as text', () => {
+    const segs = fillSegments('Complete the jump-to-middle translation.\n\n```asm\n' + listing + '\n```\nUse AT&T syntax.')
+    expect(segs.map((s) => s.kind)).toEqual(['text', 'code', 'text'])
+    expect(segs[1]).toEqual({ kind: 'code', text: want, lang: 'asm' })
+    expect(segs[0].text).toBe('Complete the jump-to-middle translation.')
+  })
+  it('accepts ~~~ fences and an unclosed fence', () => {
+    expect(fillSegments('~~~c\nint x = [[1]];\n~~~')).toEqual([{ kind: 'code', text: 'int x = [[1]];', lang: 'c' }])
+    expect(fillSegments('Fill in:\n```\nfor (i = 0; [[1]]; i++)\n  s += i;')[1]).toEqual({ kind: 'code', text: 'for (i = 0; [[1]]; i++)\n  s += i;', lang: undefined })
+  })
+  it('reads an unfenced assembly listing as one code listing (labels, registers, indentation)', () => {
+    expect(isCodeTemplate(listing)).toBe(true)
+    expect(fillSegments(listing)).toEqual([{ kind: 'code', text: want }])
+  })
+  it('joins lines written as one inline code span each into one listing', () => {
+    const t = '`movl $0, %eax`\n[[1]]\n.Lbody:\n`incl %eax`\n`incl %edi`\n.Ltest:\n[[2]]\n[[3]]\n`ret`'
+    expect(fillSegments(t)).toEqual([{ kind: 'code', text: 'movl $0, %eax\n[[1]]\n.Lbody:\nincl %eax\nincl %edi\n.Ltest:\n[[2]]\n[[3]]\nret' }])
+  })
+  it('reads C and Python listings as code', () => {
+    expect(isCodeTemplate('int sum(int *a, int n) {\n  int s = 0;\n  [[1]]\n}')).toBe(true)
+    expect(isCodeTemplate('while x > 0:\n    x = [[1]]')).toBe(true)
+  })
+  it('leaves prose and math templates as Markdown', () => {
+    expect(fillSegments('The rate is [[1]].')).toEqual([{ kind: 'text', text: 'The rate is [[1]].' }])
+    expect(fillSegments('$\\dot x_1$ = [[1]]\n\n$\\dot x_2$ = [[2]]')[0].kind).toBe('text')
+    expect(isCodeTemplate('The first pole is at [[1]].\nThe second one is at [[2]].')).toBe(false)
+    expect(isCodeTemplate('Answer:\nThe loop runs [[1]] times.')).toBe(false)
   })
 })
 

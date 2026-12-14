@@ -172,12 +172,14 @@ export class FakeAgentHost {
       if (!run.started) {
         run.started = true
         if (run.mode === 'open' && /\bproofs?\b/i.test(text)) await this.proofCard(chatId, run)
+        else if (run.mode === 'open' && /\bassembly\b/i.test(text)) await this.codeFillCard(chatId, run)
         else if (run.mode === 'open' && /\b(run|code|program)\b/i.test(text)) await this.runCard(chatId, run)
         else await this.script(chatId, run)
       } else if (run.breaks && /\bbreak\b/i.test(text) && !text.startsWith('[')) {
         // the learner asks for a break: the break card, then the turn ends
         await this.tool(chatId, run, 'suggest_break', { minutes: 10, kind: 'short', reason: 'You asked for one, and a pause now helps the last idea settle.', idea: 'rest' })
       } else if (/\bproofs?\b/i.test(text) && !text.startsWith('[')) await this.proofCard(chatId, run)
+      else if (/\bassembly\b/i.test(text) && !text.startsWith('[')) await this.codeFillCard(chatId, run)
       else if (/\b(run|code|program)\b/i.test(text) && !text.startsWith('[')) await this.runCard(chatId, run)
       else if (/^\[The learner is back/.test(text)) await this.say(chatId, run, 'Welcome back. Quick recall before we go on: what did the weights depend on? *(demo tutor)*')
       else if (text.startsWith('[')) await this.say(chatId, run, 'Alright, let us carry on. *(demo tutor)*')
@@ -197,6 +199,28 @@ export class FakeAgentHost {
     await this.say(chatId, run, 'Let us prove it together. You do the decisive parts. ')
     await this.card(chatId, run, { kind: 'practice', title: 'Sums of continuous functions', blocks: [], interaction: DEMO_PROOF })
     await this.say(chatId, run, 'That is the $\\varepsilon/2$ trick: split the budget between the two terms. *(demo tutor)*')
+  }
+
+  /** A code-completion fill card (as on exams): one assembly listing with the blanks on their lines. */
+  private async codeFillCard(chatId: string, run: Run): Promise<void> {
+    await this.card(chatId, run, {
+      kind: 'practice',
+      title: 'Jump to the middle',
+      blocks: [],
+      interaction: {
+        type: 'fill',
+        prompt: 'The C loop `while (x < 0) { count++; x++; }` keeps `x` in `%edi` and `count` in `%eax`. Fill in the three control-flow instructions in AT&T syntax.',
+        template: 'Complete the jump-to-middle translation.\n\n```asm\n    movl $0, %eax\n    [[1]]\n.Lbody:\n    incl %eax\n    incl %edi\n.Ltest:\n    [[2]]\n    [[3]]\n    ret\n```',
+        blanks: [
+          { id: '1', accepted: ['jmp .Ltest'] },
+          { id: '2', accepted: ['cmpl $0, %edi', 'cmp $0, %edi', 'testl %edi, %edi', 'test %edi, %edi'] },
+          { id: '3', accepted: ['jl .Lbody', 'js .Lbody', 'jnge .Lbody'] }
+        ],
+        hints: ['Jump-to-middle enters the loop at the test, not at the body.', 'The loop runs while x < 0: compare x with 0, then jump back if it is less (signed).'],
+        solution: '`jmp .Ltest` before the body; at `.Ltest`, `cmpl $0, %edi` sets the flags from $x - 0$ and `jl .Lbody` jumps back while $x < 0$ (signed).'
+      } as FakeCard['interaction']
+    })
+    await this.say(chatId, run, 'Jump-to-middle tests once at the bottom, so each iteration costs one conditional jump. *(demo tutor)*')
   }
 
   /** A card with a run block: code the learner edits and runs on their computer. */

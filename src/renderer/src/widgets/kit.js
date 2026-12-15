@@ -2530,15 +2530,32 @@
     _report: report
   }
 
+  // How wide the widget needs to be, or 0 when it should fill the card. Plots and 3-D views stretch to
+  // whatever width they get, so a widget with one fills the card; a widget of only cells, controls and
+  // readouts (a row of score boxes and a slider) gets its natural width, so the card holds no empty box.
+  function fitWidth() {
+    var root = document.getElementById('k-root')
+    if (!root || !root.children.length) return 0
+    if (root.querySelector('svg.k-svg, canvas, iframe, video, .a-wrap')) return 0
+    var prev = root.style.width
+    root.style.width = 'max-content'
+    var w = Math.ceil(root.getBoundingClientRect().width)
+    root.style.width = prev
+    return w > 0 ? w + 2 : 0
+  }
   // keep the frame as tall as its content: after every draw, and on any later change in size
   var lastH = 0
+  var lastFit = -1
   function sendSize() {
     var hgt = Math.ceil(document.documentElement.getBoundingClientRect().height)
-    if (Math.abs(hgt - lastH) > 1) {
+    var fit = fitWidth()
+    if (Math.abs(hgt - lastH) > 1 || Math.abs(fit - lastFit) > 1) {
       lastH = hgt
-      post({ type: 'widget-size', height: hgt })
+      lastFit = fit
+      post({ type: 'widget-size', height: hgt, fit: fit })
     }
   }
+  window.K._fitWidth = fitWidth
   new ResizeObserver(sendSize).observe(document.documentElement)
   window.addEventListener('load', sendSize)
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(sendSize)

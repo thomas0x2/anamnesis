@@ -1097,8 +1097,11 @@
       }
     }
   }
-  // the app may widen the frame after the first draw; the layout reflows, so report the new height
+  // the app may widen the frame after the first draw; the layout reflows, so report the new height.
+  // Only for a mounted stepper or cache: this file runs in every widget frame, and an unguarded report
+  // here marked every widget (a row of cells, a plot) as wide and stretched its card to 1220px.
   window.addEventListener('resize', function () {
+    if (!mounted) return
     lastH = 0
     sendSize()
   })

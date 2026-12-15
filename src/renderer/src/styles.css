@@ -6005,6 +6005,22 @@ svg.pace {
   color-scheme: dark;
 }
 
+/* Small widgets (cells, controls, readouts; no plot) hug their content instead of spanning the card.
+   The frame gets the width the widget reports; the box grows only for a longer title or caption. */
+.demo.widget.fit {
+  width: fit-content;
+  min-width: min(100%, 300px);
+  max-width: 100%;
+}
+.demo.widget.fit .widget-frame {
+  max-width: 100%;
+}
+/* the caption wraps to the box rather than widening it */
+.demo.widget.fit > .small {
+  width: 0;
+  min-width: 100%;
+}
+
 /* ------------------------------------------------------------ Today across courses */
 .plan-kind.deadline {
   color: var(--s4);

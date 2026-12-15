@@ -338,6 +338,28 @@ describe.skipIf(!chromium)('widget kit', () => {
     expect(n.pulse).toBe(2)
     expect(n.ttx).toBe(0)
   })
+  it('reports a natural width for small widgets and none for plots', async () => {
+    const small = await run(`K.demo({
+      params: { th: K.slider({ label: "Threshold θ", min: 0, max: 3, step: 1, value: 1 }) },
+      views: [K.panel({ title: "Outputs by input pair" })],
+      draw(p, v, out) {
+        const s = [0, 1, 1, 2]
+        v.cells(s, { title: "Scores", index: ["00", "01", "10", "11"] })
+        v.cells(s.map(x => (x >= p.th ? 1 : 0)), { title: "Outputs", index: ["00", "01", "10", "11"] })
+      }
+    })`, undefined, '[K._fitWidth(), document.documentElement.clientWidth]')
+    expect(small.errors).toEqual([])
+    const [fit, page] = small.probe as number[]
+    expect(fit).toBeGreaterThan(100)
+    expect(fit).toBeLessThan(page / 2)
+    const plot = await run(`K.demo({
+      params: { a: K.slider({ label: "a", min: 0, max: 2, value: 1 }) },
+      views: [K.plot({ x: [-1, 1], y: [-1, 1] })],
+      draw(p, [g]) { g.fn(x => p.a * x) }
+    })`, undefined, 'K._fitWidth()')
+    expect(plot.errors).toEqual([])
+    expect(plot.probe).toBe(0)
+  })
   it('adds the empty corner when out.table headers are one short of the rows', async () => {
     const r = await run(
       `K.demo({ draw(p, g, out) { out.table(["Digital", "Biological"], [["Clock", "CPU", "none"], ["Decay", "param"]]) } })`,

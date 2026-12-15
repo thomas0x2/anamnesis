@@ -15,7 +15,7 @@ export function DemoPins({ className = '' }: { className?: string }): ReactEleme
         <div className="eyebrow" style={{ color: 'var(--brand)' }}>
           pinned · demo sessions
         </div>
-        <span className="eyebrow">start from the first card every time</span>
+        <span className="eyebrow">live tutor · ready-made widgets · starts fresh every time</span>
       </div>
       <div className="demo-pin-list">
         {DEMO_SESSIONS.map((d) => {
@@ -27,7 +27,7 @@ export function DemoPins({ className = '' }: { className?: string }): ReactEleme
               <span className="demo-pin-title">{d.title}</span>
               <span className="demo-pin-desc">{d.blurb}</span>
               <span className="demo-pin-tags">
-                {d.widgets.map((w) => (
+                {d.tags.map((w) => (
                   <span key={w} className="chip">
                     {w}
                   </span>

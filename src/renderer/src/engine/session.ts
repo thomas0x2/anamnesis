@@ -1028,6 +1028,22 @@ export class SessionController {
     });
   }
 
+  /** Demo mode: move on from a card without answering it (the tutor is told it was skipped). */
+  skip(step: number, card: number): void {
+    const d = this.draft(step, card);
+    if (d.done || d.grading) return;
+    this.complete(step, card, {
+      answer: null,
+      answerText: "skipped this card without answering (move on; do not ask it again)",
+      score: 0,
+      verdict: "dontknow",
+      revealed: true,
+      feedback: null,
+    });
+    const { cursor } = this.view.get();
+    if (cursor.step === step && cursor.card === card) this.advance();
+  }
+
   async answer(
     step: number,
     card: number,

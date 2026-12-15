@@ -22,6 +22,7 @@ import { CODE_RUN_EVENT, WIDGET_ERROR_EVENT, type CodeRunDetail, type WidgetErro
 import { codeEnvLine, describeRun, runLanguage, runsNote, type CodeEnv } from '@shared/codeRun'
 import type { AppController } from './app'
 import { SessionController } from './session'
+import { expandDemoWidgets, isDemoId } from './demoMode'
 import { createStore, type Store } from './store'
 
 /** Every item remembers how many card steps existed when it was made (pos), to place it in the stream. */
@@ -505,6 +506,8 @@ export class ChatController {
         const kind = name === 'explain' ? 'explain' : ASK_KINDS.has(String(args.kind)) ? String(args.kind) : 'check'
         const card = normalizeCard({ ...args, kind, interaction: name === 'explain' ? null : args.interaction }, this.ctx)
         if (!card) return { text: 'The card was empty or invalid: it needs blocks (explain) or an interaction (ask).', isError: true }
+        // demo mode: "demo:<id>" widget blocks become the ready-made widgets
+        card.blocks = expandDemoWidgets(card.blocks)
         if (name === 'ask' && card.interaction?.type === 'continue') return { text: 'ask needs a real interaction (mcq, numeric, free, order, fill or proof). Use explain for content.', isError: true }
         // a give-away MCQ goes back once; a second try is shown as it is, so the lesson never stalls on this
         const giveaway = card.interaction && !this.giveawayReturned ? mcqGiveaway(card.interaction) : null
@@ -589,7 +592,8 @@ export class ChatController {
       case 'update_learner': {
         const u = normalizeModelUpdate(args, this.ctx)
         if (!u) return { text: 'Nothing to update.', isError: true }
-        this.app.applyModelUpdate(u)
+        // demo mode: the demo's notes stay out of the learner model
+        if (!isDemoId(this.chat.id)) this.app.applyModelUpdate(u)
         return { text: `Recorded ${u.notes.length} note(s), ${u.misconceptions.length} misconception(s), ${u.profile.length} profile line(s).` }
       }
       case 'suggest_cheatsheet': {

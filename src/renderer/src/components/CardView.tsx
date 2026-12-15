@@ -447,6 +447,14 @@ export function CardView(props: CardViewProps): ReactElement {
               )}
               <span className="spacer" />
               <button
+                className="btn sm ghost demo-skip"
+                disabled={draft.grading}
+                onClick={() => sc.skip(si, ci)}
+                title="Move on to the next card without answering"
+              >
+                Skip <Icon name="chev-right" size={14} />
+              </button>
+              <button
                 data-glass-host=""
                 className="btn primary"
                 disabled={

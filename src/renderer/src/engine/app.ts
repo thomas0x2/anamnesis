@@ -52,7 +52,7 @@ import { BackgroundWork } from './background'
 import { learnerTopics } from '@shared/taskMap'
 import { mapTasks, notebookTasks, runQueue, withNotebooks, type CourseHost, type MaterialJob } from '@shared/courseWork'
 import { SessionController } from './session'
-import { DEMO_SESSIONS, demoRecords, isDemoId } from './demoMode'
+import { DEMO_PREFIX, DEMO_SESSIONS, demoBrief, isDemoId } from './demoMode'
 import { buildTriviaPrompt, conceptsToCover, emptyTrivia, fakeTrivia, mergeTrivia, normalizeTrivia, normalizeTriviaFile, pruneTrivia, TRIVIA_SYSTEM, triviaSchema, type TriviaFile } from '@shared/trivia'
 import { generateWithRetry } from '@shared/retry'
 import { createStore, type Store } from './store'
@@ -1670,8 +1670,8 @@ export class AppController {
   }
 
   /**
-   * Demo mode (demo branch): open a demo session from its first card, in the course it belongs to (found by title;
-   * the open course when there is none).
+   * Demo mode (demo branch): start a demo session afresh with the live tutor, in the course it belongs to (found by
+   * title; the open course when there is none). The tutor gets the lesson's path as a hidden brief.
    */
   async openDemo(key: string): Promise<void> {
     const d = DEMO_SESSIONS.find((x) => x.key === key)
@@ -1680,10 +1680,15 @@ export class AppController {
     if (course && course.id !== this.courseId) await this.switchCourse(course.id)
     await this.leaveCurrent()
     this.session.set(null)
-    const { chat, session } = demoRecords(d)
-    await this.backend.writeJson(`chats/${chat.id}`, chat)
-    await this.backend.writeJson(`sessions/${session.id}`, session)
-    await this.openChat(chat.id)
+    const rec = { ...newChatRecord('open', null, [], d.title), id: `c_${DEMO_PREFIX}${d.key}`, sessionId: `s_${DEMO_PREFIX}${d.key}` }
+    const session = chatSession(rec)
+    const cc = new ChatController(this, rec, session)
+    this.chat.set(cc)
+    this.session.set(cc.cards)
+    this.updateState((st) => ({ ...st, activeSessionId: session.id }))
+    this.go({ name: 'session' })
+    await cc.save()
+    await cc.begin(demoBrief(d))
   }
 
   /** Stop the running agent (the chat stays and resumes on the next message). */

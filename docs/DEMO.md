@@ -1,11 +1,14 @@
 # Demo mode (branch `demo`, not for master)
 
-Two tutor sessions written in advance are pinned at the top of **Today** and the **Tutor** page:
+Two live tutor sessions are pinned at the top of **Today** and the **Tutor** page:
 
-- **Analysis II · Gradient, tangent plane and the Hessian**: MCQ, a rotatable 3-D graph with a live tangent plane and a draggable point on the level curves, a numeric check, the Hessian test in 3-D, a proof card.
-- **SPCA · x86-64: a loop with cmov, and the cache**: predict `%rax`, the x86-64 stepper, a code-fill card, a cache MCQ, the cache simulator.
+- **Analysis II · Gradient, tangent plane and the Hessian**: predict MCQ, the 3-D tangent-plane widget, checks, det H, the Hessian widget, a proof card.
+- **SPCA · x86-64: a loop with cmov, and the cache**: predict `%rax`, the x86-64 stepper, condition codes, a code-fill card, cache miss rate, the cache simulator (column order, then row order).
 
-Each opens in its course (found by title: "Analysis", "Systems Programming"/"SPCA"; otherwise the open course) and starts from the first card every time. Cards are graded in the app (no model call), the tutor is not started unless you type in the composer, and answers stay out of the learner model.
+The real tutor runs them (your provider and API key, as for any session), so it probes, nudges, names misconceptions and adapts. A hidden brief gives it the lesson's path. The widget cards are ready-made: the tutor puts a widget block with code `demo:<id>` in an explain card and the app swaps in the widget from `src/renderer/src/engine/demoMode.ts`, so the audience always sees the same widgets.
+
+Every open card has a **Skip** button: the card is marked skipped, the tutor is told to move on, and the next card comes up.
+
+Each session opens in its course (found by title: "Analysis", "Systems Programming"/"SPCA"; otherwise the open course) and starts afresh every time. Demo answers and the tutor's notes stay out of the learner model.
 
 Run: `git fetch && git checkout demo && npm install && npm run dev`. Back to normal: `git checkout master`.
-Code: `src/renderer/src/engine/demoMode.ts` (content), `components/DemoPins.tsx` (pinned cards), `AppController.openDemo`.

@@ -8,7 +8,7 @@ import type { Block } from '@shared/types'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Blocks } from '../components/Blocks'
 import { DemoPins } from '../components/DemoPins'
-import { isDemoId } from '../engine/demoMode'
+import { expandDemoWidgets, isDemoId } from '../engine/demoMode'
 import { CheatSuggestCard } from '../components/Cheatsheet'
 import { BreakSuggestCard } from '../components/StudyTime'
 import { Icon } from '../components/Icon'
@@ -171,7 +171,7 @@ function ToolLine({ icon, text, error, busy }: { icon: string; text: string; err
 
 export function CardPreview({ it }: { it: ToolItem }): ReactElement {
   const a = ChatController.preview(it) ?? {}
-  const blocks = useMemo(() => (Array.isArray(a.blocks) ? a.blocks.map(normalizeBlock).filter((b): b is Block => !!b) : []), [it.json]) // eslint-disable-line react-hooks/exhaustive-deps
+  const blocks = useMemo(() => (Array.isArray(a.blocks) ? expandDemoWidgets(a.blocks.map(normalizeBlock).filter((b): b is Block => !!b)) : []), [it.json]) // eslint-disable-line react-hooks/exhaustive-deps
   const prompt = (a.interaction as { prompt?: string } | undefined)?.prompt
   return (
     <div className="card past card-preview" aria-busy="true">

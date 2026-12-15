@@ -11,7 +11,7 @@ export interface SttStatus {
   message: string | null
 }
 
-class Transcriber {
+export class Transcriber {
   readonly status = createStore<SttStatus>({ state: 'idle', loaded: 0, total: 0, device: null, message: null })
   private worker: Worker | null = null
   private pending = new Map<string, { resolve: (t: string) => void; reject: (e: Error) => void }>()

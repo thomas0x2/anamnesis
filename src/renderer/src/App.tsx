@@ -139,7 +139,7 @@ function TopBar(): ReactElement {
   const checking = useStore(app.exam, (e) => e.submissions.filter((x) => x.status === 'grading').length)
   const progress = useTopProgress(route)
   // demo mode: the tab of the tour's next step glows
-  const tourStep = useStore(tour, (t) => (t ? t.step : null))
+  const tourStep = useStore(tour, (t) => (t && t.endedAt === null ? t.step : null))
   const tourNext = tourStep !== null ? (STEPS[tourStep + 1]?.tab ?? null) : null
   // Count badges on the tabs: new files in the course folder, a solution being checked, reviews due.
   const badge = (name: Route['name']): ReactElement | null => {

@@ -15,4 +15,8 @@ Run: `git fetch && git checkout demo && npm install && npm run dev`. Back to nor
 
 ## Presenter tour
 
-**Start demo** (next to the pinned sessions on Today) starts a tour: the tab of the next step glows, and a panel at the bottom left shows the current step's talking points (fold it with ⌄, end it with ×). Opening the glowing tab, or pressing "Next: …", moves the tour on. Order and points: `STEPS` in `src/renderer/src/engine/demoTour.ts`.
+**Start demo** (next to the pinned sessions on Today) starts a tour: the tab of the next step glows, and a panel at the bottom left shows the step's topics, a clock against 5:00 (each step has its own share) and "Speed up: N s behind" when you fall more than 10 s behind. Opening the glowing tab, or "Next: …", moves the tour on; ⌄ folds the panel to one line.
+
+From Start demo on, the app listens through its own microphone stream and its own local Whisper worker (nothing leaves the computer) and ticks off topics whose key words it hears; click a topic to tick or untick it by hand. The tutor's voice button keeps working at the same time. × (or Finish) ends the tour and shows the run-through: time per step against its budget, and the topics not covered.
+
+Order, topics, key words and times: `STEPS` in `src/renderer/src/engine/demoTour.ts`.

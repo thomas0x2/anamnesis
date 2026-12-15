@@ -34,3 +34,36 @@ describe('demo mode', () => {
     expect(isDemoId('c_abc')).toBe(false)
   })
 })
+
+import { DEMO_SECONDS, goStep, heard, pace, startTour, STEPS, topicKey, topicsHeard, tour } from '../../src/renderer/src/engine/demoTour'
+
+describe('demo tour', () => {
+  it('budgets the steps to the talk length', () => {
+    expect(STEPS.reduce((a, s) => a + s.sec, 0)).toBe(DEMO_SECONDS)
+  })
+
+  it('hears topics by word-start keys', () => {
+    const tutor = STEPS.findIndex((s) => s.label === 'Tutor')
+    const got = topicsHeard(tutor, 'So first it makes me predict, and when I answer wrong it finds the misconception.')
+    expect(got).toContain(0)
+    expect(got).toContain(1)
+    expect(topicsHeard(tutor, 'unpredictable')).not.toContain(0)
+  })
+
+  it('ticks topics and tracks the pace', () => {
+    const t0 = 1_000_000
+    startTour(t0)
+    heard(0, 'Here you see all courses and the daily target.')
+    let t = tour.get()!
+    expect(t.covered[topicKey(0, 0)]).toBe(true)
+    expect(t.covered[topicKey(0, 1)]).toBe(true)
+    expect(pace(t, t0 + 20_000).verdict).toBe('ok')
+    expect(pace(t, t0 + 60_000).verdict).toBe('hurry')
+    goStep(1, t0 + 60_000)
+    t = tour.get()!
+    expect(t.spent[0]).toBe(60)
+    // arrived 35 s late at step 2: still behind at its start
+    expect(Math.round(pace(t, t0 + 60_000).behind)).toBe(35)
+    expect(pace(t, t0 + (DEMO_SECONDS + 1) * 1000).verdict).toBe('over')
+  })
+})

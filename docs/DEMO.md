@@ -12,3 +12,7 @@ Every open card has a **Skip** button: the card is marked skipped, the tutor is 
 Each session opens in its course (found by title: "Analysis", "Systems Programming"/"SPCA"; otherwise the open course) and starts afresh every time. Demo answers and the tutor's notes stay out of the learner model.
 
 Run: `git fetch && git checkout demo && npm install && npm run dev`. Back to normal: `git checkout master`.
+
+## Presenter tour
+
+**Start demo** (next to the pinned sessions on Today) starts a tour: the tab of the next step glows, and a panel at the bottom left shows the current step's talking points (fold it with ⌄, end it with ×). Opening the glowing tab, or pressing "Next: …", moves the tour on. Order and points: `STEPS` in `src/renderer/src/engine/demoTour.ts`.

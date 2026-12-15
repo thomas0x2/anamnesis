@@ -2,6 +2,7 @@
 import type { ReactElement } from 'react'
 import { useApp } from '../engine/app'
 import { DEMO_SESSIONS } from '../engine/demoMode'
+import { endTour, startTour, tour } from '../engine/demoTour'
 import { useStore } from '../engine/store'
 import { GlassLayer } from '../liquid-glass/glass-layer'
 import { Icon } from './Icon'
@@ -9,13 +10,18 @@ import { Icon } from './Icon'
 export function DemoPins({ className = '' }: { className?: string }): ReactElement {
   const app = useApp()
   const courses = useStore(app.courses, (c) => c)
+  const touring = useStore(tour, (t) => !!t)
   return (
     <section className={`demo-pins ${className}`} aria-label="Demo sessions">
-      <div className="row between">
+      <div className="row" style={{ gap: 12, alignItems: "center" }}>
         <div className="eyebrow" style={{ color: 'var(--brand)' }}>
           pinned · demo sessions
         </div>
+        <span className="spacer" />
         <span className="eyebrow">live tutor · ready-made widgets · starts fresh every time</span>
+        <button className="btn sm demo-start" onClick={() => (touring ? endTour() : (startTour(), app.go({ name: 'home' })))}>
+          <Icon name={touring ? 'x' : 'play'} size={14} /> {touring ? 'End demo tour' : 'Start demo'}
+        </button>
       </div>
       <div className="demo-pin-list">
         {DEMO_SESSIONS.map((d) => {

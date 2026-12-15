@@ -1,4 +1,6 @@
 // The window: top bar navigation, the routed view, toasts, the script drawer and onboarding.
+import { DemoTourPanel } from './components/DemoTour'
+import { STEPS, tour } from './engine/demoTour'
 import { GlassTabs } from './liquid-glass/glass-tabs'
 import { GlassLayer } from './liquid-glass/glass-layer'
 import { itemsReached } from '@shared/detour'
@@ -63,6 +65,7 @@ export function App(): ReactElement {
       </main>
       <ScriptPeek />
       <Toasts />
+      <DemoTourPanel />
       <BreakLayer />
       {onboarding && <Onboarding />}
     </div>
@@ -135,6 +138,9 @@ function TopBar(): ReactElement {
   const pending = useStore(app.pending, (p) => p.length)
   const checking = useStore(app.exam, (e) => e.submissions.filter((x) => x.status === 'grading').length)
   const progress = useTopProgress(route)
+  // demo mode: the tab of the tour's next step glows
+  const tourStep = useStore(tour, (t) => (t ? t.step : null))
+  const tourNext = tourStep !== null ? (STEPS[tourStep + 1]?.tab ?? null) : null
   // Count badges on the tabs: new files in the course folder, a solution being checked, reviews due.
   const badge = (name: Route['name']): ReactElement | null => {
     if (name === 'materials' && (jobRunning || pending > 0))
@@ -202,7 +208,7 @@ function TopBar(): ReactElement {
             'aria-label': n.label,
             icon: <Icon name={n.icon} size={15} />,
             label: (
-              <span className="nav-label-wrap">
+              <span className={`nav-label-wrap ${tourNext === n.name ? 'demo-next' : ''}`}>
                 <span className="nav-label">{n.label}</span>
                 {badge(n.name)}
               </span>

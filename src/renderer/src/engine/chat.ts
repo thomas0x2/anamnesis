@@ -597,6 +597,7 @@ export class ChatController {
         return { text: `Recorded ${u.notes.length} note(s), ${u.misconceptions.length} misconception(s), ${u.profile.length} profile line(s).` }
       }
       case 'suggest_cheatsheet': {
+        if (isDemoId(this.chat.id)) return { text: 'Cheat sheet suggestions are off in this session. Do not suggest entries.', isError: true }
         const sheet = this.app.cheatsheet.get()
         if (sheet.rules.allowed !== 'yes') return { text: 'The exam does not allow a cheat sheet (the learner changed it). Do not suggest entries.', isError: true }
         const input = (Array.isArray(args.suggestions) ? args.suggestions : []) as SuggestInput[]

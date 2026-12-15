@@ -29,6 +29,7 @@ import {
 import type { BreakSettings, Session } from '@shared/types'
 import type { AppController } from './app'
 import { createStore, type Store } from './store'
+import { isDemoId } from './demoMode'
 
 const FILE = 'study-time'
 /** Screens where time counts as study. */
@@ -138,6 +139,8 @@ export class StudyClock {
    * starts if it was paused (unless that is turned off in Settings). */
   tutorActivity(): void {
     this.lastInputAt = Date.now()
+    // demo mode: a demo session never starts the timer (its time is not study time)
+    if (isDemoId(this.app.session.get()?.s.id)) return
     if (!this.loaded || this.log.get().clock.current) return
     if (this.mode === 'paused' && this.settings.autoStart) this.startTimer()
   }

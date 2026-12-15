@@ -1680,6 +1680,8 @@ export class AppController {
     if (course && course.id !== this.courseId) await this.switchCourse(course.id)
     await this.leaveCurrent()
     this.session.set(null)
+    // demo time is not study time: a running timer stops (Start brings it back)
+    if (this.study.mode === 'running') this.study.pauseTimer()
     // a new id every time: a late save or event from the run that was just stopped can never touch this one
     const run = Date.now().toString(36)
     const rec = { ...newChatRecord('open', null, [], d.title), id: `c_${DEMO_PREFIX}${d.key}_${run}`, sessionId: `s_${DEMO_PREFIX}${d.key}_${run}` }
@@ -1709,6 +1711,11 @@ export class AppController {
   }
 
   async finishSession(s: Session, summary: SessionSummary): Promise<void> {
+    // demo mode: a finished demo leaves no session in the history or stats
+    if (isDemoId(s.id)) {
+      this.updateState((st) => ({ ...st, activeSessionId: st.activeSessionId === s.id ? null : st.activeSessionId }))
+      return this.flush()
+    }
     this.updateState((st) => ({
       ...st,
       sessions: [...st.sessions.filter((x) => x.id !== summary.id), summary].slice(-300),

@@ -21,6 +21,8 @@ import type {
   ConceptState,
   Course,
   CourseExtension,
+  CourseConcept,
+  ConceptTier,
   CourseMeta,
   DeepPartial,
   CodeExpertLink,
@@ -46,6 +48,7 @@ import { DEFAULT_SETTINGS } from '@shared/types'
 import { practiceQueue, reviewQueue } from '@shared/selection'
 import { nowIso, truncate, uid } from '@shared/util'
 import type { AgentMode } from '@shared/agentTools'
+import { AssistantController } from './assistant'
 import { ChatController, chatSession, newChatRecord, type ChatIndexEntry, type ChatRecord } from './chat'
 import { MaterialLibrary } from './script'
 import { BackgroundWork } from './background'
@@ -232,6 +235,13 @@ export class AppController {
     this.script = new MaterialLibrary(backend, this.base.id, true)
     this.host = this.makeHost(this.base.id)
     this.background = new BackgroundWork(this)
+  }
+
+  private assistantCtl: AssistantController | null = null
+  /** the chat box at the bottom of every screen (made on first use) */
+  get assistant(): AssistantController {
+    this.assistantCtl ??= new AssistantController(this)
+    return this.assistantCtl
   }
 
   get course(): Course {
@@ -637,6 +647,54 @@ export class AppController {
     this.materials.set((xs) => requeueAll(xs, BUILTIN_COURSES.some((c) => c.id === this.courseId)))
     await this.saveMaterials()
     void this.processQueue()
+  }
+
+  /**
+   * Add a concept to the open course's map by hand (the learner asked for it, e.g. through the assistant). It is kept
+   * like a concept from a material, but belongs to none, so removing or remapping a material never takes it away.
+   * Returns the new concept, or an error.
+   */
+  async addConcept(input: { title: string; summary?: string; why?: string; de?: string; chapter?: number | null; requires?: string[]; tier?: ConceptTier }): Promise<{ concept: CourseConcept } | { error: string }> {
+    const title = input.title.trim().slice(0, 140)
+    if (!title) return { error: 'The concept needs a title.' }
+    const course = this.course
+    if (course.concepts.some((c) => c.title.toLowerCase() === title.toLowerCase())) return { error: `The course already has a concept "${title}".` }
+    let id = slug(title)
+    if (course.concepts.some((c) => c.id === id)) {
+      let k = 2
+      while (course.concepts.some((c) => c.id === `${id}-${k}`)) k++
+      id = `${id}-${k}`
+    }
+    const chapters = course.chapters.map((c) => c.number)
+    const wanted = input.chapter === null || input.chapter === undefined ? NaN : Math.round(input.chapter)
+    // no chapter given: the chapter of what it builds on, else the last one
+    const near = course.concepts.find((c) => c.id === input.requires?.[0])?.chapter
+    let chapter = chapters.includes(wanted) ? wanted : near ?? chapters[chapters.length - 1] ?? 1
+    const ext = { ...this.ext, chapters: [...this.ext.chapters] }
+    if (!chapters.length) {
+      // a course without any chapter yet (no materials): one chapter for what the learner adds
+      chapter = 1
+      ext.chapters.push({ number: 1, title: 'Added by you', de: 'Added by you', pages: [] })
+    }
+    const known = new Set(course.concepts.map((c) => c.id))
+    const concept: CourseConcept = {
+      id,
+      chapter,
+      title,
+      de: (input.de ?? '').trim().slice(0, 140) || title,
+      summary: (input.summary ?? '').trim().slice(0, 400),
+      why: (input.why ?? '').trim().slice(0, 300),
+      requires: [...new Set((input.requires ?? []).filter((r) => known.has(r)))],
+      pages: [],
+      refs: [],
+      demos: [],
+      tier: input.tier === 'support' || input.tier === 'extra' ? input.tier : 'core',
+      addedAt: nowIso()
+    }
+    this.ext = { ...ext, concepts: [...ext.concepts, concept] }
+    await this.backend.writeJson(`courses/${this.courseId}/map`, this.ext)
+    this.rebuildCourse()
+    return { concept }
   }
 
   /** Try a failed or stopped build again, from the last part that made it into the map. */

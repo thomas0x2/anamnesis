@@ -169,7 +169,8 @@ export class FakeAgentHost {
     run.emit({ chatId, type: 'status', status: 'thinking' })
     await this.sleep()
     try {
-      if (!run.started) {
+      if (run.mode === 'assistant') await this.assistTurn(chatId, run, text)
+      else if (!run.started) {
         run.started = true
         if (run.mode === 'open' && /\bproofs?\b/i.test(text)) await this.proofCard(chatId, run)
         else if (run.mode === 'open' && /\bassembly\b/i.test(text)) await this.codeFillCard(chatId, run)
@@ -192,6 +193,30 @@ export class FakeAgentHost {
     run.emit({ chatId, type: 'status', status: 'idle' })
     const next = run.queue.shift()
     if (next !== undefined && !run.stopped) void this.turn(chatId, run, next)
+  }
+
+  /** The app-wide assistant (chat box): plain answers, and app tools for the requests it recognises. */
+  private async assistTurn(chatId: string, run: Run, raw: string): Promise<void> {
+    const text = raw.replace(/^\[[^\]\n]*\]\n?/, '').trim()
+    const quoted = /["“'‘]([^"”'’]+)["”'’]/.exec(text)?.[1]
+    if (/\bconcepts?\b/i.test(text) && /\b(list|which|all|give|show)\b/i.test(text) && !/\badd\b/i.test(text)) {
+      const r = await this.tool(chatId, run, 'list_concepts', { query: quoted ?? null })
+      const lines = r.text.split('\n')
+      const items = lines.filter((l) => l.startsWith('- ')).slice(0, 8)
+      await this.say(chatId, run, `${lines[0]}\n\n${items.join('\n')}${lines.length > items.length + 1 ? '\n\n…and more. Ask about a chapter to narrow it down.' : ''} *(demo tutor)*`)
+    } else if (/\badd\b/i.test(text) && /\bconcept\b/i.test(text)) {
+      const title = quoted ?? (/concept\s+(?:called\s+|named\s+)?(.+)$/i.exec(text)?.[1] ?? 'New concept').replace(/[.?!]$/, '')
+      const r = await this.tool(chatId, run, 'add_concept', { title, summary: `${title}, added from the chat box. *(demo tutor)*`, why: null, chapter: null, requires: [] })
+      await this.say(chatId, run, r.isError ? `That did not work: ${r.text}` : `${r.text} You find it on the course map. *(demo tutor)*`)
+    } else if (/\bmap\b/i.test(text) && /\b(file|pdf|slides|sheet|notes|serie|notebook)\b/i.test(text)) {
+      const file = quoted ?? /([\w.-]+\.(?:pdf|ipynb))/i.exec(text)?.[1] ?? text.split(/\s+/).pop() ?? ''
+      const r = await this.tool(chatId, run, 'map_file', { file, again: null })
+      await this.say(chatId, run, `${r.text} *(demo tutor)*`)
+    } else if (/\b(start|begin)\b.*\b(session|lesson|chat|review|practice)\b/i.test(text)) {
+      const mode = /\breview\b/i.test(text) ? 'review' : /\bpractice\b/i.test(text) ? 'practice' : 'chat'
+      const r = await this.tool(chatId, run, 'start_session', { mode, message: mode === 'chat' ? text : null, conceptId: null, conceptIds: [] })
+      await this.say(chatId, run, `${r.text} *(demo tutor)*`)
+    } else await this.say(chatId, run, `Good question. In short: think about what stays the same for every $j$. For a proper walk-through, ask me to start a session. *(demo tutor; you asked: ${text.slice(0, 80)})*`)
   }
 
   /** A proof card: arrange nothing, justify two steps, fill the decisive choice, write the last estimate. */

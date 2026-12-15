@@ -19,6 +19,8 @@ export interface TimingRecord {
   rounds?: number
   promptTokens?: number | null
   cachedTokens?: number | null
+  /** tokens written to the prompt cache (OpenAI GPT-5.6 on) */
+  cacheWriteTokens?: number | null
   outputTokens?: number | null
   /** tools the model called in this round trip */
   tools?: string[]

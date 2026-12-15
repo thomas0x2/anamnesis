@@ -4,6 +4,7 @@ import { clampEffort, EFFORTS, GEMINI_DEFAULT_MODEL, geminiHasXhigh, MODEL_SUGGE
 import { formatUsd, normalizeUsage, usageSummary, type UsageDay, type UsageSummary } from '@shared/usage'
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
+import { ModelInputsModal } from '../components/ModelInputs'
 import { useApp } from '../engine/app'
 import { useStore } from '../engine/store'
 import { pct } from '../lib/format'
@@ -469,6 +470,7 @@ export function SettingsView(): ReactElement {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [voiceList, setVoiceList] = useState(() => voices())
   const [confirmReset, setConfirmReset] = useState(false)
+  const [inputsOpen, setInputsOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const save = (patch: Parameters<typeof app.saveSettings>[0]): void => void app.saveSettings(patch)
   const isDemo = app.backend.kind === 'demo'
@@ -745,6 +747,24 @@ export function SettingsView(): ReactElement {
         </div>
 
         <BreakSettingsPanel s={s} save={save} />
+
+        <div className="panel">
+          <div className="panel-title">
+            <h3>Debug</h3>
+          </div>
+          <Row
+            name="Log model inputs"
+            desc="Records what every model call sends (system prompt by section, tool definitions, conversation history, prompt, files) with a token estimate per section next to what the provider reported, so you can see where input tokens go. Prompts and your answers are written to logs/model-inputs.jsonl in your data folder while this is on."
+          >
+            <Toggle on={!!s.debug?.modelInputs} onChange={(v) => save({ debug: { modelInputs: v } })} label="Log model inputs" />
+          </Row>
+          <Row name="Model inputs" desc="Each logged call with its breakdown, and the sections that cost the most over all logged calls.">
+            <button className="btn sm" onClick={() => setInputsOpen(true)} disabled={isDemo}>
+              <Icon name="layers" size={15} /> Open
+            </button>
+          </Row>
+        </div>
+        {inputsOpen && <ModelInputsModal onClose={() => setInputsOpen(false)} />}
 
         <div className="panel">
           <div className="panel-title">

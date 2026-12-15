@@ -80,10 +80,13 @@ describe('OpenAI structured calls', () => {
     const body = calls[0].body as Record<string, any>
     expect(calls[0].url).toBe('https://api.openai.com/v1/responses')
     expect(calls[0].auth).toBe('Bearer sk-test')
-    expect(body).toMatchObject({ model: 'gpt-6.1-terra', instructions: 'Grade it.', store: false, stream: true, reasoning: { effort: 'medium' } })
+    expect(body).toMatchObject({ model: 'gpt-6.1-terra', store: false, stream: true, reasoning: { effort: 'medium' } })
+    // the system prompt is the first developer message (cached prefix), not top-level instructions
+    expect(body.instructions).toBeUndefined()
+    expect(body.input[0]).toEqual({ role: 'developer', content: 'Grade it.' })
     expect(body.text.format).toMatchObject({ type: 'json_schema', strict: false, schema: { type: 'object' } })
     expect(body.text.format.schema.$schema).toBeUndefined()
-    const content = body.input[0].content
+    const content = body.input[1].content
     expect(content[0]).toEqual({ type: 'input_text', text: 'Answer:' })
     expect(content[1]).toMatchObject({ type: 'input_image', image_url: `data:image/png;base64,${Buffer.from('PNGDATA').toString('base64')}` })
     expect(content[2]).toMatchObject({ type: 'input_file', filename: 'b.pdf', file_data: expect.stringMatching(/^data:application\/pdf;base64,/) })
@@ -169,10 +172,13 @@ describe('OpenAI tutor agent', () => {
     expect(end.ok).toBe(true)
     expect(end.costUsd).toBeCloseTo(2 * 0.00082, 8)
     const first = calls[0].body as Record<string, any>
-    expect(first).toMatchObject({ model: 'gpt-6.1-terra', instructions: 'You tutor.', store: false, include: ['reasoning.encrypted_content'], reasoning: { effort: 'low' } })
+    expect(first.instructions).toBeUndefined()
+    expect(first.input[0]).toEqual({ role: 'developer', content: 'You tutor.' })
+    expect(first).toMatchObject({ model: 'gpt-6.1-terra', store: false, include: ['reasoning.encrypted_content'], reasoning: { effort: 'low' } })
     expect(first.tools[0]).toMatchObject({ type: 'function', name: 'ask', strict: false })
     const second = calls[1].body as Record<string, any>
     expect(second.input).toEqual([
+      { role: 'developer', content: 'You tutor.' },
       { role: 'user', content: 'Quiz me' },
       { role: 'assistant', content: 'Let me check. ' },
       { type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'enc' },
@@ -192,9 +198,10 @@ describe('OpenAI tutor agent', () => {
     host2.send('c1', 'Back again')
     await ended2
     const third = calls[2].body as Record<string, any>
-    expect(third.input.length).toBe(7)
-    expect(third.input[5]).toEqual({ role: 'assistant', content: 'Right, 4.' })
-    expect(third.input[6]).toEqual({ role: 'user', content: 'Back again' })
+    expect(third.input.length).toBe(8)
+    expect(third.input[0]).toEqual({ role: 'developer', content: 'You tutor.' })
+    expect(third.input[6]).toEqual({ role: 'assistant', content: 'Right, 4.' })
+    expect(third.input[7]).toEqual({ role: 'user', content: 'Back again' })
     host2.stopAll()
   })
 

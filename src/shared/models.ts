@@ -82,14 +82,16 @@ export const OPENAI_PRICES: Record<string, [number, number, number]> = {
 }
 
 /** What a call cost at list prices (null for a model without a known price or without token counts). */
-export function openaiCost(model: string, u: { promptTokens: number | null; cachedTokens: number | null; outputTokens: number | null }): number | null {
+export function openaiCost(model: string, u: { promptTokens: number | null; cachedTokens: number | null; cacheWriteTokens?: number | null; outputTokens: number | null }): number | null {
   const key = Object.keys(OPENAI_PRICES)
     .sort((a, b) => b.length - a.length)
     .find((k) => model === k || model.startsWith(`${k}-`))
   if (!key || u.promptTokens === null || u.outputTokens === null) return null
   const [inp, cached, out] = OPENAI_PRICES[key]
   const c = Math.min(u.cachedTokens ?? 0, u.promptTokens)
-  return ((u.promptTokens - c) * inp + c * cached + u.outputTokens * out) / 1e6
+  // cache writes (default 30-minute lifetime) cost 1.25× the input price
+  const w = Math.min(u.cacheWriteTokens ?? 0, u.promptTokens - c)
+  return ((u.promptTokens - c - w) * inp + w * inp * 1.25 + c * cached + u.outputTokens * out) / 1e6
 }
 
 /** Keep the text models in an OpenAI model list (no images, speech, embeddings, moderation or realtime). */

@@ -139,11 +139,18 @@ export function reasoningOf(effort: Effort | null): Record<string, unknown> {
   return effort ? { reasoning: { effort } } : {}
 }
 
+/**
+ * The system prompt as the first developer message. Top-level `instructions` are placed after the input from
+ * GPT-6.2 on and billed at the uncached rate on every call; a leading developer message is part of the cached prefix.
+ */
+export function systemMessage(system: string): OpenAIItem {
+  return { role: 'developer', content: system }
+}
+
 export function responseBody(req: Pick<LlmRequest, 'system' | 'prompt' | 'schema'>, model: string, effort: Effort | null, files: Record<string, unknown>[] = []): Record<string, unknown> {
   return {
     model,
-    instructions: req.system,
-    input: [{ role: 'user', content: [{ type: 'input_text', text: req.prompt }, ...files] }],
+    input: [systemMessage(req.system), { role: 'user', content: [{ type: 'input_text', text: req.prompt }, ...files] }],
     text: { format: { type: 'json_schema', name: 'answer', schema: openaiSchema(req.schema), strict: false } },
     ...reasoningOf(effort),
     store: false,
@@ -152,12 +159,15 @@ export function responseBody(req: Pick<LlmRequest, 'system' | 'prompt' | 'schema
 }
 
 /** Token counts from a Responses usage object (output includes reasoning). */
-export function openaiUsage(u: Record<string, unknown> | null | undefined): { promptTokens: number | null; cachedTokens: number | null; outputTokens: number | null } {
+export function openaiUsage(u: Record<string, unknown> | null | undefined): { promptTokens: number | null; cachedTokens: number | null; cacheWriteTokens: number | null; outputTokens: number | null } {
   const n = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
-  if (!u) return { promptTokens: null, cachedTokens: null, outputTokens: null }
+  if (!u) return { promptTokens: null, cachedTokens: null, cacheWriteTokens: null, outputTokens: null }
+  const details = u.input_tokens_details as Record<string, unknown> | undefined
   return {
     promptTokens: n(u.input_tokens),
-    cachedTokens: n((u.input_tokens_details as Record<string, unknown> | undefined)?.cached_tokens) ?? 0,
+    cachedTokens: n(details?.cached_tokens) ?? 0,
+    // tokens written to the prompt cache (GPT-5.6 on), billed at 1.25× the input price
+    cacheWriteTokens: n(details?.cache_write_tokens) ?? n(u.cache_write_tokens) ?? 0,
     outputTokens: n(u.output_tokens)
   }
 }

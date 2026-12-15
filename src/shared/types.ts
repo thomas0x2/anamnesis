@@ -1,4 +1,5 @@
 import type { CeOp, CeResult } from './codeExpert'
+import type { ModelInputRecord, ModelInputSummary } from './modelInputs'
 import type { GlOp, GlResult } from './gitlab'
 import type { PageCapture, PlatformStatus } from './platform'
 import type { AgentEvent, AgentStartRequest, AgentToolResult } from './agentTypes'
@@ -839,6 +840,11 @@ export interface Settings {
   }
   /** study time and breaks: the tutor suggests a break after workMin minutes of study (see studyTime.ts) */
   breaks: BreakSettings
+  /** debug tools (Settings → Debug) */
+  debug: {
+    /** log every model call's input with a token breakdown (<data>/logs/model-inputs.jsonl) */
+    modelInputs: boolean
+  }
   onboarded: boolean
 }
 
@@ -884,6 +890,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   learning: { desiredRetention: 0.9, practiceItems: 8, tutorMode: 'agent', skipOptional: true, runCode: true },
   breaks: DEFAULT_BREAKS,
+  debug: { modelInputs: false },
   onboarded: false
 }
 
@@ -926,7 +933,7 @@ export interface LlmResult {
   durationMs?: number
   costUsd?: number | null
   /** token counts, where the provider reports them (for the timing log) */
-  usage?: { promptTokens: number | null; cachedTokens: number | null; outputTokens: number | null }
+  usage?: { promptTokens: number | null; cachedTokens: number | null; cacheWriteTokens?: number | null; outputTokens: number | null }
 }
 
 export interface LlmTestResult {
@@ -1010,6 +1017,11 @@ export interface Backend {
   codeStop?(runId: string): Promise<void>
   /** Electron only: run `fn` (save everything) before the window closes. */
   onBeforeQuit?(fn: () => Promise<void>): void
+  /** Debug mode: the logged model calls, newest first, without section texts (Settings → Debug). */
+  modelInputs?(limit?: number): Promise<ModelInputSummary[]>
+  /** One logged model call with the text of every section. */
+  modelInput?(id: string): Promise<ModelInputRecord | null>
+  clearModelInputs?(): Promise<void>
 }
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] }

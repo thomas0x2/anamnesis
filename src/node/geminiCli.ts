@@ -17,6 +17,7 @@ import type { Effort, LlmErrorKind, LlmEvent, LlmRequest, LlmResult, LlmTestResu
 import { exitDetail, thrownDetail } from './errorDetail'
 import { buildEnv } from './claudeCli'
 import type { TimingLog } from './timing'
+import type { InputLog } from './inputLog'
 
 export interface GeminiCliConfig {
   /** the gemini executable (null: look on PATH and the usual install places) */
@@ -28,6 +29,8 @@ export interface GeminiCliConfig {
   /** the app's folder for CLI workspaces (data/gemini-cli) */
   workDir: string
   timing?: TimingLog
+  /** debug mode: records what each agent turn sent */
+  inputs?: InputLog
 }
 
 export const GEMINI_CLI_INSTALL = 'https://github.com/google-gemini/gemini-cli'

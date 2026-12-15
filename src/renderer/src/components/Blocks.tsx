@@ -1,5 +1,6 @@
 // Renders the content blocks of a tutor card.
 import { makeFn } from '@shared/mathx'
+import { alignTable } from '@shared/table'
 import type { Block, PlotSpec } from '@shared/types'
 import { memo, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { DemoView } from '../demos'
@@ -341,19 +342,24 @@ export function CodeBlock({ source, language }: { source: string; language: stri
   )
 }
 
-function TableBlock({ headers, rows, caption }: { headers: string[]; rows: string[][]; caption: string | null }): ReactElement {
+function TableBlock(props: { headers: string[]; rows: string[][]; caption: string | null }): ReactElement {
+  // Aligned again here so lessons saved before the fix also get their corner cell back.
+  const { headers, rows } = alignTable(props.headers, props.rows)
+  const caption = props.caption
   return (
     <div style={{ overflowX: 'auto' }}>
       <table className="data-table">
-        <thead>
-          <tr>
-            {headers.map((h, i) => (
-              <th key={i}>
-                <Markdown text={h} inline />
-              </th>
-            ))}
-          </tr>
-        </thead>
+        {headers.length > 0 && (
+          <thead>
+            <tr>
+              {headers.map((h, i) => (
+                <th key={i}>
+                  <Markdown text={h} inline />
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>

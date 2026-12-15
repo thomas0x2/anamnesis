@@ -8,6 +8,7 @@ import { firstCourse, fmtDuration, fmtParts, scheduledCourses, type CoursePlan, 
 import { daySeries, fmtStudy, fmtStudyShort, totalsSince } from '@shared/studyTime'
 import { dayKey } from '@shared/util'
 import { useMemo, type ReactElement } from 'react'
+import { DemoPins } from '../components/DemoPins'
 import { Icon } from '../components/Icon'
 import { Markdown } from '../components/Markdown'
 import { useApp } from '../engine/app'
@@ -57,6 +58,7 @@ export function HomeView(): ReactElement {
       {plan && totals && <OverviewGlance plan={plan} totals={totals} />}
 
       <div className="today-grid">
+        <DemoPins />
         <ActiveSession />
 
         {plan && <StartHere plan={plan} first={first} />}

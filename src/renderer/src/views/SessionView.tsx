@@ -1,3 +1,4 @@
+import { isDemoId } from '../engine/demoMode'
 import { GlassLayer } from '../liquid-glass/glass-layer'
 // The learning session: a stream of interactive cards, the plan tree, side questions and the results.
 import { cardGist, itemIndexOf, itemsReached, resumeLabel, stepsByItem } from '@shared/detour'
@@ -349,7 +350,7 @@ function Stream({ sc, v, cc, expanded, toggle }: { sc: SessionController; v: Vie
   // agent sessions: cards the tutor posted while the learner is still on an earlier one wait their turn.
   // A placeholder holds their place in the conversation, so the tutor's lead-in ("here is the picture:")
   // doesn't end in nothing and the card doesn't later pop in above newer messages.
-  const waiting = cc && !v.planReview ? waitingCards(s.steps, cursor) : 0
+  const waiting = cc && !v.planReview && !isDemoId(s.id) ? waitingCards(s.steps, cursor) : 0
   let placeholder = false
   const holdPlace = (): void => {
     if (!waiting || placeholder) return

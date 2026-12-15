@@ -52,6 +52,7 @@ import { BackgroundWork } from './background'
 import { learnerTopics } from '@shared/taskMap'
 import { mapTasks, notebookTasks, runQueue, withNotebooks, type CourseHost, type MaterialJob } from '@shared/courseWork'
 import { SessionController } from './session'
+import { DEMO_SESSIONS, demoRecords, isDemoId } from './demoMode'
 import { buildTriviaPrompt, conceptsToCover, emptyTrivia, fakeTrivia, mergeTrivia, normalizeTrivia, normalizeTriviaFile, pruneTrivia, TRIVIA_SYSTEM, triviaSchema, type TriviaFile } from '@shared/trivia'
 import { generateWithRetry } from '@shared/retry'
 import { createStore, type Store } from './store'
@@ -1417,6 +1418,8 @@ export class AppController {
     const kind = EVIDENCE_KIND[card.kind]
     const now = new Date()
     if (!it || it.type === 'continue' || !kind) return
+    // demo sessions (demo branch) stay out of the learner model
+    if (isDemoId(session.id)) return
     const known = it.conceptIds.filter((c) => this.graph.get(c))
     const primary = target?.conceptId ?? (session.goalConceptId && known.includes(session.goalConceptId) ? session.goalConceptId : known[0])
     const concepts = [...new Set([primary, ...known])].filter(Boolean) as string[]
@@ -1664,6 +1667,23 @@ export class AppController {
     this.session.set(cc.cards)
     if (cc.cards.s.phase !== 'done') this.updateState((st) => ({ ...st, activeSessionId: cc.cards.s.id }))
     this.go({ name: 'session' })
+  }
+
+  /**
+   * Demo mode (demo branch): open a demo session from its first card, in the course it belongs to (found by title;
+   * the open course when there is none).
+   */
+  async openDemo(key: string): Promise<void> {
+    const d = DEMO_SESSIONS.find((x) => x.key === key)
+    if (!d) return
+    const course = this.courses.get().find((c) => d.course.test(`${c.title} ${c.short}`))
+    if (course && course.id !== this.courseId) await this.switchCourse(course.id)
+    await this.leaveCurrent()
+    this.session.set(null)
+    const { chat, session } = demoRecords(d)
+    await this.backend.writeJson(`chats/${chat.id}`, chat)
+    await this.backend.writeJson(`sessions/${session.id}`, session)
+    await this.openChat(chat.id)
   }
 
   /** Stop the running agent (the chat stays and resumes on the next message). */

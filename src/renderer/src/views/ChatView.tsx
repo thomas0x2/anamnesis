@@ -7,6 +7,8 @@ import { RUN_LANGUAGE_LABEL, runLanguage } from '@shared/codeRun'
 import type { Block } from '@shared/types'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Blocks } from '../components/Blocks'
+import { DemoPins } from '../components/DemoPins'
+import { isDemoId } from '../engine/demoMode'
 import { CheatSuggestCard } from '../components/Cheatsheet'
 import { BreakSuggestCard } from '../components/StudyTime'
 import { Icon } from '../components/Icon'
@@ -26,13 +28,14 @@ export function ChatScreen(): ReactElement {
 // ------------------------------------------------------------ start screen
 function ChatStart(): ReactElement {
   const app = useApp()
-  const chats = useStore(app.chats, (c) => c)
+  const chats = useStore(app.chats, (c) => c).filter((c) => !isDemoId(c.id))
   const [text, setText] = useState('')
   const start = (t: string): void => {
     if (t.trim()) void app.startChat('open', null, [], t.trim())
   }
   return (
     <div className="page page-narrow chat-start">
+      <DemoPins />
       <h1>Tutor</h1>
       <p className="muted">
         Ask for anything in the course: learn a topic, practise for the exam, untangle a proof. The tutor answers with questions, explanations, plots and

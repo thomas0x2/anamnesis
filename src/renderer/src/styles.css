@@ -7014,3 +7014,63 @@ svg.pace {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
+
+/* demo mode (demo branch): pinned demo sessions */
+.demo-pins {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0 26px;
+  border-top: 1px solid var(--line);
+}
+.demo-pin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.demo-pin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 20px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.demo-pin:hover {
+  border-color: var(--brand);
+}
+.demo-pin-title {
+  font-size: 20px;
+  font-weight: 300;
+  line-height: 1.3;
+}
+.demo-pin-desc {
+  color: var(--muted);
+  font-size: 14px;
+}
+.demo-pin-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.demo-pin-go {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand);
+  font-size: 14px;
+}
+.chat-start .demo-pins {
+  margin: 0 0 28px;
+  border-top: 0;
+  padding-top: 0;
+}

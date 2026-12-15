@@ -1680,7 +1680,9 @@ export class AppController {
     if (course && course.id !== this.courseId) await this.switchCourse(course.id)
     await this.leaveCurrent()
     this.session.set(null)
-    const rec = { ...newChatRecord('open', null, [], d.title), id: `c_${DEMO_PREFIX}${d.key}`, sessionId: `s_${DEMO_PREFIX}${d.key}` }
+    // a new id every time: a late save or event from the run that was just stopped can never touch this one
+    const run = Date.now().toString(36)
+    const rec = { ...newChatRecord('open', null, [], d.title), id: `c_${DEMO_PREFIX}${d.key}_${run}`, sessionId: `s_${DEMO_PREFIX}${d.key}_${run}` }
     const session = chatSession(rec)
     const cc = new ChatController(this, rec, session)
     this.chat.set(cc)

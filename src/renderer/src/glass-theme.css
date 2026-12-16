@@ -525,45 +525,58 @@ body {
 }
 
 /* ------------------------------------------------------------ recent chats sidebar (ChatRail)
-   A flat panel down the left edge, under the floating top bar. It folds to a thin rail; the page
+   A flat panel down the left edge, under the floating top bar. It hides completely (top bar button,
+   Cmd/Ctrl+B); the page
    makes room for it either way. */
 :root {
-  --rail-w: 252px;
-  --rail-gap: 12px;
+  --rail-w: 260px;
+  /* nothing between the sidebar and the page (the chat box centres on calc(--rail-w + --rail-gap)) */
+  --rail-gap: 0px;
 }
-:root[data-rail='folded'] {
-  --rail-w: 52px;
+:root[data-rail='hidden'] {
+  --rail-w: 0px;
 }
 .main {
-  padding-left: calc(var(--rail-w) + var(--rail-gap));
-  transition: padding-left 0.18s ease;
+  padding-left: var(--rail-w);
+}
+/* with the sidebar shown, the top bar starts right of it (the sidebar holds the macOS window buttons) */
+:root[data-rail='open'] .topbar {
+  padding-left: calc(var(--rail-w) + 20px) !important;
 }
 .chat-rail {
   position: fixed;
-  top: 76px;
-  bottom: var(--rail-gap);
-  left: var(--rail-gap);
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: var(--rail-w);
-  /* above the page, below the top bar's menus, drawers, modals and toasts */
-  z-index: 20;
+  /* full window height, so it sits above the floating top bar's strip; drawers, modals and toasts stay above it */
+  z-index: 26;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--panel);
-  border: 1px solid var(--panel-line);
-  border-radius: 18px;
+  border-right: 1px solid var(--panel-line);
   overflow: hidden;
-  transition: width 0.18s ease;
+}
+.rail-top {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 72px;
+  /* right after the macOS window buttons, the same spot the button takes in the top bar when the sidebar is hidden */
+  padding: 0 12px 0 96px;
+  -webkit-app-region: drag;
+}
+.rail-top button,
+.chat-rail button {
+  -webkit-app-region: no-drag;
 }
 .rail-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 8px 6px;
-}
-.chat-rail.folded .rail-head {
-  flex-direction: column;
-  gap: 4px;
+  min-height: 34px;
+  padding: 0 10px 4px 18px;
 }
 .rail-title {
   flex: 1;
@@ -679,13 +692,9 @@ body {
   padding: 6px 8px 8px;
   border-top: 1px solid var(--panel-line);
 }
-.chat-rail.open .rail-settings {
+.rail-settings {
   width: 100%;
   justify-content: flex-start;
-}
-.chat-rail.folded .rail-foot {
-  display: flex;
-  justify-content: center;
 }
 /* courses at the top of the sidebar: the course picker */
 .rail-courses {
@@ -741,22 +750,6 @@ body {
 }
 .rail-add {
   color: var(--muted);
-}
-.chat-rail.folded .rail-courses {
-  padding: 0 6px 8px;
-  align-items: center;
-}
-.chat-rail.folded .rail-course-row {
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  width: 38px;
-  padding: 6px 0;
-}
-.rail-course-row .abbr {
-  font-size: 9.5px;
-  letter-spacing: -0.01em;
-  line-height: 1;
 }
 .rail-chats-head {
   padding-top: 10px;
@@ -990,4 +983,30 @@ html[data-askbar] .toasts {
 }
 .askbar-chip:hover {
   background: rgba(61, 139, 255, 0.2);
+}
+
+/* the sidebar button in the top bar, right after the macOS window buttons */
+.rail-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-2, var(--text));
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.rail-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+}
+.rail-toggle.on {
+  color: #8fbcff;
 }

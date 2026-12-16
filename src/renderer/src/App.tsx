@@ -6,7 +6,7 @@ import { dueConcepts } from '@shared/selection'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { AskBar } from './components/AskBar'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
-import { ChatRail } from './components/ChatRail'
+import { ChatRail, RailToggle, railOpen } from './components/ChatRail'
 import { BrandMark, Icon } from './components/Icon'
 import { ScriptPeek } from './components/PdfPage'
 import { BreakLayer, StudyPill } from './components/StudyTime'
@@ -139,6 +139,8 @@ function TopBar(): ReactElement {
   const pending = useStore(app.pending, (p) => p.length)
   const checking = useStore(app.exam, (e) => e.submissions.filter((x) => x.status === 'grading').length)
   const progress = useTopProgress(route)
+  // Settings lives at the bottom of the sidebar; with the sidebar hidden it comes back to the top bar
+  const rail = useStore(railOpen)
   // Count badges on the tabs: new files in the course folder, a solution being checked, reviews due.
   const badge = (name: Route['name']): ReactElement | null => {
     if (name === 'materials' && (jobRunning || pending > 0))
@@ -171,7 +173,7 @@ function TopBar(): ReactElement {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const content = `${width}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
+  const content = `${width}|${rail}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
   useLayoutEffect(() => setFit(0), [content])
   useLayoutEffect(() => {
     const el = bar.current
@@ -188,6 +190,7 @@ function TopBar(): ReactElement {
   return (
     <header className={`topbar fit-${fit}`} ref={bar}>
       <div className="brand">
+        {!rail && <RailToggle />}
         <BrandMark />
         <span className="brand-name">anamnesis</span>
       </div>
@@ -218,6 +221,11 @@ function TopBar(): ReactElement {
         {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
         {progress && <ProgressMeter p={progress} />}
         <StudyPill />
+        {!rail && (
+          <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
+            <Icon name="settings" size={16} />
+          </button>
+        )}
         <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
           {rewards.total.toLocaleString('en-US')} pts
         </span>

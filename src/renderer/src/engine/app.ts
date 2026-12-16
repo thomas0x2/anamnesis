@@ -46,7 +46,7 @@ import { DEFAULT_SETTINGS } from '@shared/types'
 import { practiceQueue, reviewQueue } from '@shared/selection'
 import { nowIso, truncate, uid } from '@shared/util'
 import type { AgentMode } from '@shared/agentTools'
-import { ChatController, chatSession, newChatRecord, type ChatIndexEntry, type ChatRecord } from './chat'
+import { ChatController, chatSession, newChatRecord, type ChatIndexEntry, type ChatRecord, type RecentChat } from './chat'
 import { MaterialLibrary } from './script'
 import { BackgroundWork } from './background'
 import { learnerTopics } from '@shared/taskMap'
@@ -170,6 +170,8 @@ export interface WorkInput {
 export type { MaterialJob } from '@shared/courseWork'
 
 const stateName = (courseId: string): string => (courseId === 'numcs' ? 'state' : `courses/${courseId}/state`)
+const RECENT_LIMIT = 40
+const sortRecent = (xs: RecentChat[]): RecentChat[] => [...xs].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)).slice(0, RECENT_LIMIT)
 const chatsName = (courseId: string): string => (courseId === 'numcs' ? 'chats-index' : `courses/${courseId}/chats-index`)
 
 export class AppController {
@@ -179,6 +181,8 @@ export class AppController {
   readonly session: Store<SessionController | null> = createStore<SessionController | null>(null)
   readonly chat: Store<ChatController | null> = createStore<ChatController | null>(null)
   readonly chats: Store<ChatIndexEntry[]> = createStore<ChatIndexEntry[]>([])
+  /** the most recent tutor chats of every course, newest first (the left sidebar) */
+  readonly recentChats: Store<RecentChat[]> = createStore<RecentChat[]>([])
   /** every course the learner can switch to */
   readonly courses: Store<CourseEntry[]> = createStore<CourseEntry[]>([])
   /** the active course as the app uses it (base course plus what its materials added) */
@@ -275,6 +279,22 @@ export class AppController {
     if (!this.courses.get().some((c) => c.id === id)) id = 'numcs'
     await this.openCourse(id)
     this.background.start()
+    void this.loadRecentChats()
+  }
+
+  /** Read every course's chat list and merge them, newest first. */
+  async loadRecentChats(): Promise<void> {
+    const ids = this.courseIds()
+    const lists = await Promise.all(ids.map((id) => this.backend.readJson<ChatIndexEntry[]>(chatsName(id)).catch(() => null)))
+    const all = lists.flatMap((l, i) => (Array.isArray(l) ? l.filter((e) => e && typeof e.id === 'string').map((e) => ({ ...e, courseId: ids[i] })) : []))
+    this.recentChats.set(sortRecent(all))
+  }
+
+  /** Open a chat from the sidebar: switch to its course first when it belongs to another one. */
+  async openRecentChat(courseId: string, id: string): Promise<void> {
+    if (!this.courses.get().some((c) => c.id === courseId)) return
+    if (courseId !== this.courseId) await this.switchCourse(courseId)
+    await this.openChat(id)
   }
 
   private refreshCourseList(): void {
@@ -532,6 +552,7 @@ export class AppController {
     this.metas = this.metas.filter((m) => m.id !== id)
     await this.backend.writeJson('courses-index', this.metas)
     this.refreshCourseList()
+    this.recentChats.set((xs) => xs.filter((x) => x.courseId !== id))
   }
 
   // ------------------------------------------------------------ materials
@@ -1678,6 +1699,7 @@ export class AppController {
     const entry: ChatIndexEntry = { id: c.id, title: c.title, mode: c.mode, goalConceptId: c.goalConceptId, updatedAt: c.updatedAt }
     const list = [entry, ...this.chats.get().filter((x) => x.id !== c.id)].slice(0, 100)
     this.chats.set(list)
+    this.recentChats.set((xs) => sortRecent([{ ...entry, courseId: this.courseId }, ...xs.filter((x) => x.id !== c.id)]))
     await this.backend.writeJson(chatsName(this.courseId), list)
   }
 

@@ -1382,3 +1382,112 @@ html[data-askbar] .toasts {
 :root[data-panel='open'] .toasts {
   right: calc(var(--pp-w) + 20px);
 }
+
+/* ------------------------------------------------------------ sidebar morphs (lib/morph.ts)
+   Expanding or collapsing a sidebar runs as a view transition: the meter, the timer, the sidebar buttons and
+   the tab track glide from their old place to the new one, the sidebars slide in from their edge, and the page
+   itself switches at once (a crossfade of reflowed text looks smeared). */
+.topbar-end .progress-meter,
+.pp-meter-row .progress-meter {
+  view-transition-name: pp-meter;
+}
+.topbar-end .study-timer,
+.pp-timer-row .study-timer {
+  view-transition-name: pp-timer;
+}
+.panel-toggle {
+  view-transition-name: pp-toggle;
+}
+.rail-toggle:not(.panel-toggle) {
+  view-transition-name: rail-toggle;
+}
+.topbar .glass-nav-wrap {
+  view-transition-name: top-nav;
+}
+.topbar .brand {
+  view-transition-name: top-brand;
+}
+.topbar-end {
+  view-transition-name: top-end;
+}
+.progress-panel {
+  view-transition-name: pp-panel;
+}
+.chat-rail {
+  view-transition-name: chat-rail;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(*) {
+  animation-duration: 0.34s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* what travels stays above the sliding sidebars (a sidebar that slides in is captured last, so on top) */
+::view-transition-group(pp-meter),
+::view-transition-group(pp-timer),
+::view-transition-group(pp-toggle),
+::view-transition-group(rail-toggle) {
+  z-index: 2;
+}
+/* the meter and the timer keep their look while they travel: no crossfade between two scaled pictures of it */
+::view-transition-old(pp-meter),
+::view-transition-old(pp-timer) {
+  animation: 0.14s ease-out both vt-fade-out;
+}
+::view-transition-new(pp-meter),
+::view-transition-new(pp-timer) {
+  animation: 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-fade-in;
+  height: 100%;
+  width: 100%;
+}
+::view-transition-new(pp-panel):only-child {
+  animation: 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-from-right;
+}
+::view-transition-old(pp-panel):only-child {
+  animation: 0.28s cubic-bezier(0.4, 0, 0.6, 1) both vt-to-right;
+}
+::view-transition-new(chat-rail):only-child {
+  animation: 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-from-left;
+}
+::view-transition-old(chat-rail):only-child {
+  animation: 0.28s cubic-bezier(0.4, 0, 0.6, 1) both vt-to-left;
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes vt-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes vt-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes vt-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

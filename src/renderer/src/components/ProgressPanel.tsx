@@ -1,5 +1,5 @@
 // The right sidebar: where you are in the course. Collapsed (the default) it is just the progress meter and
-// the study timer in the top bar, as before. Expanded (the button at the top right, a click on the progress
+// the study timer in the top bar, as before; expanding or collapsing morphs them between the two (lib/morph.ts). Expanded (the button at the top right, a click on the progress
 // meter, or Cmd/Ctrl+Alt+B) it is a full-height panel down the right edge with the meter and the timer at the
 // top, then the detail: the concept you are on and its place in the concept map, its chapter and every
 // chapter's progress, the problem set the plan works towards and all sets and mock exams, and (on Today and
@@ -13,6 +13,7 @@ import { useApp } from '../engine/app'
 import { createStore, useStore, type Store } from '../engine/store'
 import { useNow } from '../lib/hooks'
 import { STATUS_LABEL } from '../lib/format'
+import { morph } from '../lib/morph'
 import { ProgressMeter, useTopProgress } from './CourseProgress'
 import { Icon } from './Icon'
 import { Markdown } from './Markdown'
@@ -43,7 +44,9 @@ function applyPanel(open: boolean): void {
 applyPanel(panelOpen.get())
 panelOpen.subscribe(() => applyPanel(panelOpen.get()))
 
-export const togglePanel = (): void => panelOpen.set((o) => !o)
+/** Expand or collapse, morphing the meter and the timer between the top bar and the panel. */
+export const setPanel = (open: boolean): void => morph(() => panelOpen.set(open))
+export const togglePanel = (): void => setPanel(!panelOpen.get())
 
 /** The progress sidebar button: at the top right of the window, in the top bar or in the panel's top strip. */
 export function PanelToggle(): ReactElement {

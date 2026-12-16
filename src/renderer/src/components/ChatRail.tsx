@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useApp } from '../engine/app'
 import type { RecentChat } from '../engine/chat'
 import { createStore, useStore, type Store } from '../engine/store'
+import { morph } from '../lib/morph'
 import { Icon } from './Icon'
 import { Markdown } from './Markdown'
 import { CourseDialog } from '../views/MaterialsView'
@@ -47,7 +48,7 @@ function applyRail(open: boolean): void {
 applyRail(railOpen.get())
 railOpen.subscribe(() => applyRail(railOpen.get()))
 
-export const toggleRail = (): void => railOpen.set((o) => !o)
+export const toggleRail = (): void => morph(() => railOpen.set((o) => !o))
 
 /** The sidebar button: top right of the sidebar when it is shown, top left of the top bar when it is hidden. */
 export function RailToggle(): ReactElement {

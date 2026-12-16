@@ -212,9 +212,18 @@ export class FakeAgentHost {
       const file = quoted ?? /([\w.-]+\.(?:pdf|ipynb))/i.exec(text)?.[1] ?? text.split(/\s+/).pop() ?? ''
       const r = await this.tool(chatId, run, 'map_file', { file, again: null })
       await this.say(chatId, run, `${r.text} *(demo tutor)*`)
+    } else if (/\b(continue|resume|go back to)\b/i.test(text) && /\b(session|lesson|chat)\b/i.test(text)) {
+      const r = await this.tool(chatId, run, 'start_session', { mode: 'resume' })
+      await this.say(chatId, run, `${r.text} *(demo tutor)*`)
+    } else if (/\b(let'?s study|what('?s| is) next|next step)\b/i.test(text)) {
+      const r = await this.tool(chatId, run, 'start_session', { mode: 'next' })
+      await this.say(chatId, run, `${r.text} *(demo tutor)*`)
+    } else if (/\b(teach me|learn)\b/i.test(text) && quoted) {
+      const r = await this.tool(chatId, run, 'start_session', { mode: 'learn', concept: quoted })
+      await this.say(chatId, run, `${r.text} *(demo tutor)*`)
     } else if (/\b(start|begin)\b.*\b(session|lesson|chat|review|practice)\b/i.test(text)) {
       const mode = /\breview\b/i.test(text) ? 'review' : /\bpractice\b/i.test(text) ? 'practice' : 'chat'
-      const r = await this.tool(chatId, run, 'start_session', { mode, message: mode === 'chat' ? text : null, conceptId: null, conceptIds: [] })
+      const r = await this.tool(chatId, run, 'start_session', { mode, message: mode === 'chat' ? text : null, concepts: quoted ? [quoted] : [] })
       await this.say(chatId, run, `${r.text} *(demo tutor)*`)
     } else await this.say(chatId, run, `Good question. In short: think about what stays the same for every $j$. For a proper walk-through, ask me to start a session. *(demo tutor; you asked: ${text.slice(0, 80)})*`)
   }

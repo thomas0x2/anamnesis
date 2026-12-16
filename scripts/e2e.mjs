@@ -754,6 +754,17 @@ async function askBarFlow(page) {
   await page.locator('.session').waitFor({ timeout: 15_000 })
   if (await box.count()) throw new Error('the chat box shows inside a tutor session')
   step('chat box: the tutor starts a session (the box hides inside it)')
+  // a learning session on a concept named by its title, then back to the session in progress from another screen
+  await nav(page, 'Course map').click()
+  await box.fill('Teach me "Horner scheme for derivatives"')
+  await box.press('Enter')
+  await page.locator('.session .phases').waitFor({ timeout: 15_000 })
+  step('chat box: the tutor starts a learning session on a concept named by its title')
+  await nav(page, 'Today').click()
+  await box.fill('Continue my session')
+  await box.press('Enter')
+  await page.locator('.session .phases').waitFor({ timeout: 15_000 })
+  step('chat box: the tutor goes back to the session in progress')
 }
 
 async function flow(page) {

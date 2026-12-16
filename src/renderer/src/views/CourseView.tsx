@@ -343,13 +343,14 @@ function Glance({ due, learned }: { due: number; learned: number }): ReactElemen
     k: string
     v: string
     s: string
+    t?: string
     hot?: boolean
     go: () => void
   }[] = [
     {
       k: 'due for review',
       v: String(due),
-      s: due ? 'fading, worth recalling now' : 'all caught up',
+      s: due ? 'worth recalling now' : 'all caught up',
       hot: due > 0,
       go: () => (due ? void app.startReview() : app.go({ name: 'mind' }))
     },
@@ -362,20 +363,22 @@ function Glance({ due, learned }: { due: number; learned: number }): ReactElemen
     {
       k: 'days to the exam',
       v: exam,
-      s: p.sets.total || p.mocks.goal ? `${p.sets.done + p.mocks.done} of ${p.sets.total + p.mocks.goal} sets and mocks done` : 'no date set',
+      s: p.sets.total || p.mocks.goal ? `${p.sets.done + p.mocks.done} of ${p.sets.total + p.mocks.goal} sets done` : 'no date set',
+      t: p.sets.total || p.mocks.goal ? `${p.sets.done} of ${p.sets.total} problem sets, ${p.mocks.done} of ${p.mocks.goal} mock exams done` : undefined,
       go: () => app.go({ name: 'exam' })
     },
     {
       k: 'studied today',
       v: fmtStudyShort(studiedToday),
-      s: `${fmtStudyShort(studiedWeek)} this week · ${plural(weekSessions, 'session')} · +${weekPts}`,
+      s: `${fmtStudyShort(studiedWeek)} this week`,
+      t: `${fmtStudyShort(studiedWeek)} this week · ${plural(weekSessions, 'session')} · +${weekPts} points`,
       go: () => app.go({ name: 'stats' })
     }
   ]
   return (
     <div className="glance" role="list">
       {cells.map((c) => (
-        <button key={c.k} className="glance-cell" role="listitem" onClick={c.go}>
+        <button key={c.k} className="glance-cell" role="listitem" onClick={c.go} title={c.t}>
           <span className="k">{c.k}</span>
           <span className={`v ${c.hot ? 'hot' : ''}`}>{c.v}</span>
           <span className="s">{c.s}</span>

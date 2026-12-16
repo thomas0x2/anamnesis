@@ -103,17 +103,20 @@ function OverviewGlance({ plan, totals }: { plan: StudyPlan; totals: ReturnType<
   const week = totalsSince(log, now, 7).sec
   const today = totalsSince(log, now, 1).sec
   const hasPlan = plan.courses.some((c) => c.perDay !== null)
-  const cells: { k: string; v: string; s: string; hot?: boolean; go: () => void }[] = [
+  const parts = fmtParts(plan.perDayParts)
+  // Subtitles stay short enough for a quarter of the row; the detail goes in the tooltip.
+  const cells: { k: string; v: string; s: string; t?: string; hot?: boolean; go: () => void }[] = [
     {
       k: 'left today',
       v: !hasPlan ? '–' : plan.todayLeft >= 5 ? fmtDuration(plan.todayLeft) : 'done',
-      s: hasPlan ? `of about ${fmtDuration(plan.perDay)} a day${fmtParts(plan.perDayParts) ? ` · ${fmtParts(plan.perDayParts)}` : ''}` : 'set exam dates for a daily target',
+      s: hasPlan ? `of ${fmtDuration(plan.perDay)} a day` : 'set exam dates',
+      t: hasPlan ? `About ${fmtDuration(plan.perDay)} a day${parts ? `: ${parts}` : ''}` : 'Set exam dates for a daily target',
       go: () => app.go({ name: 'plan' })
     },
     {
       k: 'due for review',
       v: String(totals.due),
-      s: totals.due ? `across ${plural(plan.courses.filter((c) => c.due > 0).length, 'course')}` : 'all caught up',
+      s: totals.due ? `in ${plural(plan.courses.filter((c) => c.due > 0).length, 'course')}` : 'all caught up',
       hot: totals.due > 0,
       go: () => {
         const c = [...plan.courses].sort((a, b) => b.due - a.due)[0]
@@ -123,20 +126,21 @@ function OverviewGlance({ plan, totals }: { plan: StudyPlan; totals: ReturnType<
     {
       k: 'next exam',
       v: totals.nextExam ? String(totals.nextExam.days) : '–',
-      s: totals.nextExam ? `days · ${totals.nextExam.short}` : 'no exam date set',
+      s: totals.nextExam ? `days · ${totals.nextExam.short}` : 'no date set',
       go: () => (totals.nextExam ? void app.openIn(totals.nextExam.id, { name: 'exam' }) : app.go({ name: 'plan' }))
     },
     {
       k: 'studied today',
       v: fmtStudyShort(today),
-      s: `${fmtStudyShort(week)} this week${totals.behind.length ? ` · behind in ${totals.behind.join(', ')}` : ''}`,
+      s: totals.behind.length ? `behind in ${plural(totals.behind.length, 'course')}` : `${fmtStudyShort(week)} this week`,
+      t: `${fmtStudyShort(week)} this week${totals.behind.length ? ` · behind in ${totals.behind.join(', ')}` : ''}`,
       go: () => app.go({ name: 'stats' })
     }
   ]
   return (
     <div className="glance" role="list">
       {cells.map((c) => (
-        <button key={c.k} className="glance-cell" role="listitem" onClick={c.go}>
+        <button key={c.k} className="glance-cell" role="listitem" onClick={c.go} title={c.t}>
           <span className="k">{c.k}</span>
           <span className={`v ${c.hot ? 'hot' : ''}`}>{c.v}</span>
           <span className="s">{c.s}</span>

@@ -74,7 +74,7 @@ export function useTopProgress(route: string): TopProgress | null {
       label: course.short,
       pct,
       overall: false,
-      title: `${course.short}: ${pct}% of the way to the exam (${parts.join(', ')}). Started concepts count in part.`
+      title: `${course.short}: ${pct}% of the way to the exam (${parts.join(', ')}). Started concepts count in part. Click for the plan.`
     }
   }, [overall, others, mine, course, courses.length])
 }
@@ -95,8 +95,7 @@ function loadRecord(app: AppController): Promise<Record<string, number>> {
 const CELEBRATE_MS = 2600
 const GAIN_MS = 1800
 
-/** The meter. A click runs `onClick` when given (the top bar opens the progress sidebar), else opens the plan or the course. */
-export function ProgressMeter({ p, onClick }: { p: TopProgress; onClick?: () => void }): ReactElement {
+export function ProgressMeter({ p }: { p: TopProgress }): ReactElement {
   const app = useApp()
   const [gain, setGain] = useState<{ n: number; id: number } | null>(null)
   const [party, setParty] = useState<number | null>(null)
@@ -142,7 +141,7 @@ export function ProgressMeter({ p, onClick }: { p: TopProgress; onClick?: () => 
   return (
     <button
       className={`progress-meter ${party !== null ? 'party' : ''} ${pct >= 100 ? 'full' : ''}`}
-      onClick={onClick ?? (() => app.go({ name: p.overall ? 'plan' : 'course' }))}
+      onClick={() => app.go({ name: p.overall ? 'plan' : 'course' })}
       title={p.title}
       aria-label={`${p.overall ? 'Progress across all courses' : `Progress in ${p.label}`}: ${pct} percent`}
     >

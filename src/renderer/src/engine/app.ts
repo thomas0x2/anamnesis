@@ -176,6 +176,13 @@ const stateName = (courseId: string): string => (courseId === 'numcs' ? 'state' 
 const RECENT_LIMIT = 40
 const sortRecent = (xs: RecentChat[]): RecentChat[] => [...xs].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)).slice(0, RECENT_LIMIT)
 const chatsName = (courseId: string): string => (courseId === 'numcs' ? 'chats-index' : `courses/${courseId}/chats-index`)
+/**
+ * Sessions made by the demo mode of the presenter branch ("demo") share the data folder but are not the learner's
+ * own: they never show in chat lists and are never resumed (their files stay on disk and are harmless).
+ */
+export const isDemoChatId = (id: unknown): boolean => typeof id === 'string' && /^[cs]_demo_/.test(id)
+/** A course's chat list as saved, without broken entries and demo sessions. */
+const ownChats = (l: unknown): ChatIndexEntry[] => (Array.isArray(l) ? (l as ChatIndexEntry[]).filter((e) => e && typeof e.id === 'string' && !isDemoChatId(e.id)) : [])
 
 export class AppController {
   readonly state: Store<AppState> = createStore(freshState())
@@ -296,7 +303,7 @@ export class AppController {
   async loadRecentChats(): Promise<void> {
     const ids = this.courseIds()
     const lists = await Promise.all(ids.map((id) => this.backend.readJson<ChatIndexEntry[]>(chatsName(id)).catch(() => null)))
-    const all = lists.flatMap((l, i) => (Array.isArray(l) ? l.filter((e) => e && typeof e.id === 'string').map((e) => ({ ...e, courseId: ids[i] })) : []))
+    const all = lists.flatMap((l, i) => ownChats(l).map((e) => ({ ...e, courseId: ids[i] })))
     this.recentChats.set(sortRecent(all))
   }
 
@@ -346,7 +353,7 @@ export class AppController {
     this.savedProfile = JSON.stringify(profile)
     // the course on screen changes only once its learner model is in place
     this.rebuildCourse()
-    this.chats.set((await this.backend.readJson<ChatIndexEntry[]>(chatsName(id))) ?? [])
+    this.chats.set(ownChats(await this.backend.readJson<ChatIndexEntry[]>(chatsName(id))))
     // exam preparation; a check that stopped with the app can be started again
     const prep = normalizePrep(await this.backend.readJson<ExamPrep>(`courses/${id}/exam`))
     const stale = prep.submissions.some((x) => x.status === 'grading' && !this.grading.has(x.id))
@@ -428,6 +435,7 @@ export class AppController {
   }
 
   private async resumeActive(): Promise<void> {
+    if (isDemoChatId(this.state.get().activeSessionId)) this.updateState((st) => ({ ...st, activeSessionId: null }))
     const active = this.state.get().activeSessionId
     // the tutor session left running when the learner switched away comes back as it was (agent, open cards, side lesson)
     const parked = this.parkedChats.get(this.courseId)

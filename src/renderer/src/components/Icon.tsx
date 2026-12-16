@@ -176,6 +176,12 @@ const P: Record<string, ReactElement> = {
       <path d="M9.5 5v14" />
     </>
   ),
+  'sidebar-right': (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M14.5 5v14" />
+    </>
+  ),
   list: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />,
   calendar: (
     <>

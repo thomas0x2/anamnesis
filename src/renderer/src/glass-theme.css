@@ -212,11 +212,19 @@ body {
   background: rgba(255, 255, 255, 0.06) !important;
   border: 0 !important;
 }
-/* the composer is the field, so its textarea stays bare (no well) */
-.composer .textarea {
+/* the composer is the field, so its textarea stays bare (no well): the text sits right in the glass capsule.
+   Spelled out for pages and cards too, or the input wells further down (.page .textarea) win there. */
+.composer .textarea,
+.composer .textarea:focus,
+.page .composer .textarea,
+.page .composer .textarea:focus,
+.card .composer .textarea,
+.card .composer .textarea:focus {
   background: transparent !important;
   border: 0 !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
+  outline: none !important;
   padding: 8px 4px !important;
 }
 .chat-composer {

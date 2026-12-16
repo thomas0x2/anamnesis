@@ -126,8 +126,12 @@ const NAV_GROUPS: NavItem[][] = [
   ]
 ]
 
-/** The top bar's capsules: the cross-course screens, then everything about the open course. */
-const NAV_BARS: NavItem[][] = [NAV_GROUPS[0], NAV_GROUPS.slice(1).flat()]
+/** The top bar's capsules: the cross-course screens, the open course's screens and its exam prep, then Stats on its own. */
+const NAV_BARS: { label: string; items: NavItem[] }[] = [
+  { label: 'Across courses', items: NAV_GROUPS[0] },
+  { label: 'This course', items: [...NAV_GROUPS[1], ...NAV_GROUPS[2].filter((n) => n.name !== 'stats')] },
+  { label: 'Stats', items: NAV_GROUPS[2].filter((n) => n.name === 'stats') }
+]
 
 function TopBar(): ReactElement {
   const app = useApp()
@@ -200,13 +204,13 @@ function TopBar(): ReactElement {
         {/* just the sidebar button (no brand mark) while the left sidebar is hidden */}
         {!rail && <RailToggle />}
       </div>
-      {/* two glass capsules like a macOS toolbar: Today and Plan (across courses), then the open course's screens */}
+      {/* glass capsules like a macOS toolbar: Today and Plan (across courses), the open course's screens, then Stats */}
       <nav className="top-nav" aria-label="Main">
-        {NAV_BARS.map((items, i) => (
+        {NAV_BARS.map(({ label, items }, i) => (
           <div key={i} data-glass-host="" className="glass-nav-wrap">
             <GlassLayer material="clear" swell={false} blur={8} />
             <GlassTabs
-              aria-label={i === 0 ? 'Across courses' : 'This course'}
+              aria-label={label}
               className="glass-nav !bg-transparent"
               size="lg"
               highlightClassName="bg-[var(--brand)] text-white"

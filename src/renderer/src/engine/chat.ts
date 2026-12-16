@@ -76,6 +76,11 @@ export interface ChatIndexEntry {
   updatedAt: string
 }
 
+/** A chat in the sidebar's list of recent chats (all courses). */
+export interface RecentChat extends ChatIndexEntry {
+  courseId: string
+}
+
 export interface ChatView {
   chat: ChatRecord
   agent: 'off' | 'starting' | 'thinking' | 'writing' | 'waiting' | 'idle'

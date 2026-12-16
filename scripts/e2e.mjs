@@ -171,7 +171,7 @@ async function codeFillFlow(page) {
 
 /** A run block: the learner runs the tutor's code on this computer, edits it and runs it again (last: another chat slows the course-switch checks). */
 async function runBlockFlow(page) {
-  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.locator('.chat-rail').getByRole('button', { name: 'Settings' }).click()
   await page.getByText('Let the tutor run code', { exact: true }).waitFor()
   await page.locator('.code-env .lang', { hasText: 'Python' }).waitFor({ timeout: 30_000 })
   step('Settings list the languages this computer can run and how runs are isolated')
@@ -202,13 +202,12 @@ async function coursesFlow(page) {
   writeFileSync(join(folder, 'Exercises', 'serie1.pdf'), makePdf(['Exercise 1: modelling', 'Exercise 2: linearisation']))
   const pointsBefore = (await page.locator('.points').textContent())?.trim()
 
-  await page.locator('.course-btn').click()
-  await page.getByRole('menuitem', { name: /New course/ }).click()
+  await page.locator('.chat-rail').getByRole('button', { name: /New course/ }).click()
   await page.getByPlaceholder('Systems Programming and Computer Architecture').fill('Fixture Systems')
   await page.getByPlaceholder('SPCA').fill('FS')
   await page.getByPlaceholder('/path/to/the/course/folder (optional)').fill(folder)
   await page.getByRole('button', { name: 'Create course' }).click()
-  await page.locator('.course-btn', { hasText: 'FS' }).waitFor()
+  await page.locator('.rail-course-row.on', { hasText: 'FS' }).waitFor()
   step('new course created from the course menu')
   await page.locator('.course-notice').waitFor()
   await nav(page, 'Materials').click()
@@ -441,9 +440,8 @@ async function coursesFlow(page) {
 
   // a file that arrives in the folder of a course that is not open is added and mapped in the background
   writeFileSync(join(folder, '04-Background.pdf'), makePdf(['Background slide 1: Kalman filter', 'Background slide 2: Kalman filter']))
-  await page.locator('.course-btn').click()
-  await page.getByRole('menuitemradio', { name: /NumCS/ }).click()
-  await page.locator('.course-btn', { hasText: 'NumCS' }).waitFor()
+  await page.locator('.chat-rail').getByRole('radio', { name: /NumCS/ }).click()
+  await page.locator('.rail-course-row.on', { hasText: 'NumCS' }).waitFor()
   await page.locator('.toast', { hasText: 'FS: added 1 new file from the course folder' }).waitFor({ timeout: 30000 })
   await page.locator('.toast', { hasText: /FS: .*Background: (\d+ new concepts?|no new concepts)/ }).waitFor({ timeout: 60000 })
   step('a PDF added to the folder of a course that is not open was added and mapped in the background')
@@ -454,16 +452,16 @@ async function coursesFlow(page) {
   for (let i = 10; i < 40; i++) writeFileSync(join(folder, `${i}-Queue.pdf`), makePdf([`Queue slide ${i}: observers`, `Queue slide ${i}b: controllers`]))
   for (let round = 0; round < 8; round++) {
     await pickCourse(page, /Fixture Systems|FS/)
-    await page.locator('.course-btn', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
+    await page.locator('.rail-course-row.on', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
     await page.waitForTimeout(100 + round * 90)
     await pickCourse(page, /NumCS/)
-    await page.locator('.course-btn', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
+    await page.locator('.rail-course-row.on', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
     const alive = await Promise.race([page.evaluate(() => new Promise((r) => setTimeout(() => r(true), 0))), new Promise((r) => setTimeout(() => r(false), 5000))])
     if (!alive) throw new Error('the app froze after switching course while the other course was mapping')
   }
   step('switching course while the other one maps its queue keeps the app responsive')
   // a tutor session survives a trip to another course: the tutor keeps its place and goes on from the open card
-  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.locator('.chat-rail').getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Agent chat' }).click()
   await nav(page, 'Course').click()
   await page.getByRole('button', { name: 'Practice a mix' }).click()
@@ -471,13 +469,11 @@ async function coursesFlow(page) {
   const openCard = page.locator('.session .card.current:not(.plan-review)')
   await openCard.waitFor({ timeout: 15_000 })
   const cardText = (await openCard.textContent())?.slice(0, 80)
-  await page.locator('.course-btn').click()
-  await page.getByRole('menuitemradio', { name: /Fixture Systems|FS/ }).click()
-  await page.locator('.course-btn', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
+  await page.locator('.chat-rail').getByRole('radio', { name: /Fixture Systems|FS/ }).click()
+  await page.locator('.rail-course-row.on', { hasText: 'FS' }).waitFor({ timeout: 10_000 })
   await page.waitForTimeout(500)
-  await page.locator('.course-btn').click()
-  await page.getByRole('menuitemradio', { name: /NumCS/ }).click()
-  await page.locator('.course-btn', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
+  await page.locator('.chat-rail').getByRole('radio', { name: /NumCS/ }).click()
+  await page.locator('.rail-course-row.on', { hasText: 'NumCS' }).waitFor({ timeout: 10_000 })
   await page.getByRole('button', { name: /Continue/ }).first().click()
   await openCard.waitFor({ timeout: 15_000 })
   if ((await openCard.textContent())?.slice(0, 80) !== cardText) throw new Error('the open card changed after switching course and back')
@@ -718,9 +714,8 @@ async function answerCard(page, card, label) {
 // opened a moment before; open it again then.
 async function pickCourse(page, name) {
   for (let i = 0; ; i++) {
-    if (!(await page.locator('.course-btn[aria-expanded="true"]').count())) await page.locator('.course-btn').click()
     try {
-      await page.getByRole('menuitemradio', { name }).click({ timeout: 3000 })
+      await page.locator('.chat-rail').getByRole('radio', { name }).click({ timeout: 3000 })
       return
     } catch (e) {
       if (i >= 4) throw e
@@ -855,7 +850,7 @@ async function flow(page) {
 
 
   step('guided session (classic mode)')
-  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.locator('.chat-rail').getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Guided sessions' }).click()
   if (electronMode) {
     // speech to text can go to Gemini; the settings say plainly that the recording then leaves the computer
@@ -887,7 +882,7 @@ async function flow(page) {
   await page.locator('.study-timer.running').waitFor()
   step('the study timer starts and pauses from the top bar')
   // the break rhythm is adjustable
-  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.locator('.chat-rail').getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('group', { name: 'Break rhythm' }).getByRole('button', { name: '25 / 5' }).click()
   await page.getByText('Pomodoro: 25 minutes of work').waitFor()
   if ((await page.getByLabel('Study before a break').inputValue()) !== '25') throw new Error('the break rhythm did not change')
@@ -914,7 +909,7 @@ async function flow(page) {
       step(`course map zooms out (${before} -> ${await pctButton.textContent()})`)
     }
   }
-  await page.locator('.topbar').getByRole('button', { name: /Settings/ }).click()
+  await page.locator('.chat-rail').getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor()
   step('Settings screen renders')
   // paying with API credits instead of the subscription (the scripted tutor still answers: ANAMNESIS_FAKE)
@@ -985,10 +980,9 @@ async function flow(page) {
   await runBlockFlow(page)
   await askBarFlow(page)
   if (electronMode) {
-    // a dialog opened from the top bar must sit outside its window-drag region: on macOS that region
+    // the New course dialog (opened from the sidebar) must sit outside its window-drag region: on macOS that region
     // swallows clicks on inputs (Playwright's synthetic clicks are not affected, so check the CSS)
-    await page.locator('.course-btn').click()
-    await page.getByRole('menuitem', { name: /New course/ }).click()
+    await page.locator('.chat-rail').getByRole('button', { name: /New course/ }).click()
     const region = await page.getByPlaceholder('SPCA').evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))
     if (region === 'drag') throw new Error('the New course dialog fields are inside a window-drag region')
     await page.keyboard.press('Escape')

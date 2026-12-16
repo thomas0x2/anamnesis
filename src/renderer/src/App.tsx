@@ -1,4 +1,4 @@
-// The window: top bar navigation, the routed view, toasts, the script drawer and onboarding.
+// The window: top bar navigation, the recent chats sidebar (with Settings), the routed view, toasts, the script drawer and onboarding.
 import { GlassTabs } from './liquid-glass/glass-tabs'
 import { GlassLayer } from './liquid-glass/glass-layer'
 import { itemsReached } from '@shared/detour'
@@ -6,6 +6,7 @@ import { dueConcepts } from '@shared/selection'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { AskBar } from './components/AskBar'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
+import { ChatRail } from './components/ChatRail'
 import { BrandMark, Icon } from './components/Icon'
 import { ScriptPeek } from './components/PdfPage'
 import { BreakLayer, StudyPill } from './components/StudyTime'
@@ -18,7 +19,7 @@ import { ExamView } from './views/ExamView'
 import { CourseView } from './views/CourseView'
 import { HomeView } from './views/HomeView'
 import { PlanView } from './views/PlanView'
-import { CourseDialog, MaterialsView } from './views/MaterialsView'
+import { MaterialsView } from './views/MaterialsView'
 import { MapView } from './views/MapView'
 import { MindView } from './views/MindView'
 import { Onboarding } from './views/Onboarding'
@@ -59,6 +60,7 @@ export function App(): ReactElement {
     <div className="app">
       <div className="drag-strip" />
       <TopBar key={`top-${courseKey}`} />
+      <ChatRail />
       <main className="main" ref={main}>
         <RouteView key={courseKey} route={route} />
       </main>
@@ -188,7 +190,6 @@ function TopBar(): ReactElement {
       <div className="brand">
         <BrandMark />
         <span className="brand-name">anamnesis</span>
-        <CourseSwitcher />
       </div>
       <div data-glass-host="" className="glass-nav-wrap">
         <GlassLayer material="clear" swell={false} blur={8} />
@@ -217,81 +218,11 @@ function TopBar(): ReactElement {
         {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
         {progress && <ProgressMeter p={progress} />}
         <StudyPill />
-        <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
-          <Icon name="settings" size={16} />
-        </button>
         <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
           {rewards.total.toLocaleString('en-US')} pts
         </span>
       </div>
     </header>
-  )
-}
-
-function CourseSwitcher(): ReactElement {
-  const app = useApp()
-  const courses = useStore(app.courses)
-  const { course } = useStore(app.courseView)
-  const [open, setOpen] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-  return (
-    <div className="course-switch" ref={ref}>
-      <button data-glass-host="" className="brand-sub course-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={`${course.title}${course.term ? ` · ${course.term}` : ''}: switch course`}>
-        <GlassLayer material="clear" swell={false} blur={8} />
-        {course.short}
-        {course.term ? ` · ${course.term}` : ''}
-        <Icon name="chev-down" size={12} />
-      </button>
-      {open && (
-        <div className="course-menu" role="menu">
-          {courses.map((c) => (
-            <button
-              key={c.id}
-              role="menuitemradio"
-              aria-checked={c.id === course.id}
-              className={`course-item ${c.id === course.id ? 'on' : ''}`}
-              onClick={() => {
-                setOpen(false)
-                void app.switchCourse(c.id)
-              }}
-            >
-              <span className="dot" />
-              <span className="t">{c.short}</span>
-              <span className="s">{c.title}</span>
-            </button>
-          ))}
-          <div className="course-sep" />
-          <button
-            role="menuitem"
-            className="course-item"
-            onClick={() => {
-              setOpen(false)
-              setCreating(true)
-            }}
-          >
-            <Icon name="plus" size={13} />
-            <span className="t">New course…</span>
-          </button>
-        </div>
-      )}
-      {creating && <CourseDialog onClose={() => setCreating(false)} />}
-    </div>
   )
 }
 

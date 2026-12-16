@@ -524,6 +524,244 @@ body {
   }
 }
 
+/* ------------------------------------------------------------ recent chats sidebar (ChatRail)
+   A flat panel down the left edge, under the floating top bar. It folds to a thin rail; the page
+   makes room for it either way. */
+:root {
+  --rail-w: 252px;
+  --rail-gap: 12px;
+}
+:root[data-rail='folded'] {
+  --rail-w: 52px;
+}
+.main {
+  padding-left: calc(var(--rail-w) + var(--rail-gap));
+  transition: padding-left 0.18s ease;
+}
+.chat-rail {
+  position: fixed;
+  top: 76px;
+  bottom: var(--rail-gap);
+  left: var(--rail-gap);
+  width: var(--rail-w);
+  /* above the page, below the top bar's menus, drawers, modals and toasts */
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+  overflow: hidden;
+  transition: width 0.18s ease;
+}
+.rail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 6px;
+}
+.chat-rail.folded .rail-head {
+  flex-direction: column;
+  gap: 4px;
+}
+.rail-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: none;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2, var(--text));
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rail-icon:hover,
+.rail-icon.on {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+.rail-icon.on {
+  color: var(--brand);
+}
+.rail-new {
+  background: rgba(61, 139, 255, 0.14);
+  color: #8fbcff;
+}
+.rail-new:hover {
+  background: rgba(61, 139, 255, 0.24);
+  color: #cfe1ff;
+}
+.rail-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 8px 10px;
+}
+.rail-spacer {
+  flex: 1;
+}
+.rail-empty {
+  margin: 10px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.rail-group + .rail-group {
+  margin-top: 10px;
+}
+.rail-group-label {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  color: var(--faint, var(--muted));
+}
+.rail-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2, var(--text));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rail-chat:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+.rail-chat.on {
+  background: rgba(61, 139, 255, 0.16);
+  color: var(--text);
+}
+.rail-chat-t {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rail-chat-t .katex {
+  font-size: 1em;
+}
+.rail-chat-meta {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.rail-course {
+  color: var(--faint, var(--muted));
+}
+.rail-course.here {
+  color: #8fbcff;
+}
+.rail-foot {
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--panel-line);
+}
+.chat-rail.open .rail-settings {
+  width: 100%;
+  justify-content: flex-start;
+}
+.chat-rail.folded .rail-foot {
+  display: flex;
+  justify-content: center;
+}
+/* courses at the top of the sidebar: the course picker */
+.rail-courses {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 8px 8px;
+  border-bottom: 1px solid var(--panel-line);
+}
+.rail-course-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2, var(--text));
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rail-course-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+.rail-course-row.on {
+  background: rgba(61, 139, 255, 0.16);
+  color: var(--text);
+}
+.rail-course-row .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+.rail-course-row .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rail-course-row.on .t {
+  font-weight: 500;
+}
+.rail-course-row .s {
+  font-size: 11px;
+  color: var(--faint, var(--muted));
+}
+.rail-add {
+  color: var(--muted);
+}
+.chat-rail.folded .rail-courses {
+  padding: 0 6px 8px;
+  align-items: center;
+}
+.chat-rail.folded .rail-course-row {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 38px;
+  padding: 6px 0;
+}
+.rail-course-row .abbr {
+  font-size: 9.5px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.rail-chats-head {
+  padding-top: 10px;
+}
+
 /* The chat box at the bottom of every screen (AskBar): a floating glass composer, and above it the conversation
    on a frosted panel. Centred over the content column (right of the chats rail when there is one). */
 html[data-askbar] .main {

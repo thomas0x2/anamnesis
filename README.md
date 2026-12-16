@@ -23,7 +23,7 @@ The app ships with a hand-made map of 87 concepts for **Numerical Methods for CS
 
 ### Courses built from their materials
 
-Open the course menu next to the logo and choose **New course…**, then point the course at the folder where you keep its files: the script, each week's slides, problem sets, solutions, old exams and Jupyter notebooks. Each file is read on your computer and the model turns it into concepts with their prerequisites, linked to what the map already has. Lectures are mapped in course order, and missing prerequisite links are filled in afterwards, so a later chapter is never taught before its basics. A problem set adds no duplicate concepts but ties each task to the concepts it practises. New files in the folder are picked up when the app opens or comes to the front, so the course map grows week by week.
+In the sidebar on the left, choose **New course…** under the courses, then point the course at the folder where you keep its files: the script, each week's slides, problem sets, solutions, old exams and Jupyter notebooks. Each file is read on your computer and the model turns it into concepts with their prerequisites, linked to what the map already has. Lectures are mapped in course order, and missing prerequisite links are filled in afterwards, so a later chapter is never taught before its basics. A problem set adds no duplicate concepts but ties each task to the concepts it practises. New files in the folder are picked up when the app opens or comes to the front, so the course map grows week by week.
 
 The **Materials** page lists every file and what it added to the map. You can change a file's kind, map it again, remove it, or **Rebuild map** to start the course map over. Every course keeps its own progress; how you like to learn is shared.
 
@@ -73,7 +73,7 @@ The tutor can run code on your computer: **run blocks** on a card let you edit a
 
 **Plan** looks across all courses. It estimates the work left before each exam (concepts to learn, reviews due, problem sets and mock exams still to do, timed from your logged minutes) and spreads it over the days until a week before the exam, so you see how long to study each day in total and per course. The next concept always works toward one problem set at a time, prerequisites first, and once a set's topics are covered the plan suggests solving it while it is fresh. Concepts no problem set or mock exam needs are skipped by default. Due reviews take at most about a quarter of the day's time while there is new material left. Once you start a course, the plan keeps you on it for a block (90 minutes by default) instead of flipping between courses.
 
-**Today** is the overview across all courses: what is left of today's study time, where to start, what is due soon, each course's status and study time over two weeks. **Course** is the dashboard of the course picked in the course menu.
+**Today** is the overview across all courses: what is left of today's study time, where to start, what is due soon, each course's status and study time over two weeks. **Course** is the dashboard of the course picked in the sidebar. The sidebar on the left lists your courses, the most recent tutor chats of every course (a click opens one, in its course) and Settings; it folds to a thin rail.
 
 ### Study time and breaks
 
@@ -162,7 +162,7 @@ Effort maps to each provider's reasoning or thinking levels. Failed calls are lo
 
 On first start a short welcome tour connects the tutor (it can test the Claude Code CLI; if you use Gemini or OpenAI, set them up in Settings → Tutor), asks for the NumCS lecture notes if you want that course, and lets you tick a few notes about how you learn.
 
-**Add a course:** course menu → **New course…**, fill in the name and, if you know it, the exam format, choose the folder where you keep its files, and let the app read them. Mapping a set of slides takes about a minute; a long script is read in parts and takes a few minutes.
+**Add a course:** sidebar → **New course…**, fill in the name and, if you know it, the exam format, choose the folder where you keep its files, and let the app read them. Mapping a set of slides takes about a minute; a long script is read in parts and takes a few minutes.
 
 **Set up the exam:** in **Exam prep**, set the exam date and the number of problem sets and mock exams, and link Code Expert or GitLab if the course uses them. From then on **Plan** and **Today** tell you what to study each day.
 

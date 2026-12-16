@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElemen
 import { AskBar } from './components/AskBar'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
 import { ChatRail, RailToggle, railOpen } from './components/ChatRail'
-import { PanelToggle, ProgressPanel, panelOpen } from './components/ProgressPanel'
+import { PanelToggle, ProgressPanel, panelOpen, setPanel } from './components/ProgressPanel'
 import { BrandMark, Icon } from './components/Icon'
 import { ScriptPeek } from './components/PdfPage'
 import { BreakLayer, StudyPill } from './components/StudyTime'
@@ -141,7 +141,7 @@ function TopBar(): ReactElement {
   const pending = useStore(app.pending, (p) => p.length)
   const checking = useStore(app.exam, (e) => e.submissions.filter((x) => x.status === 'grading').length)
   const progress = useTopProgress(route)
-  // Settings lives at the bottom of the sidebar; with the sidebar hidden it comes back to the top bar
+  // Settings lives at the bottom of the left sidebar only
   const rail = useStore(railOpen)
   // the progress meter and the timer live in the progress sidebar while it is expanded
   const panel = useStore(panelOpen)
@@ -223,18 +223,13 @@ function TopBar(): ReactElement {
           }))}
         />
       </div>
-      {/* with the progress sidebar expanded, the meter, the timer and the points live there; the cluster stays for the rest */}
-      {(!panel || !rail || (sc && route !== 'session' && route !== 'home' && route !== 'course')) && (
+      {/* with the progress sidebar expanded, the meter, the timer and the points live there; the cluster stays for the Continue pill */}
+      {(!panel || (sc && route !== 'session' && route !== 'home' && route !== 'course')) && (
         <div data-glass-host="" className="topbar-end">
           <GlassLayer material="clear" swell={false} blur={8} />
           {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
-          {!panel && progress && <ProgressMeter p={progress} onClick={() => panelOpen.set(true)} />}
+          {!panel && progress && <ProgressMeter p={progress} onClick={() => setPanel(true)} />}
           {!panel && <StudyPill />}
-          {!rail && (
-            <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
-              <Icon name="settings" size={16} />
-            </button>
-          )}
           {!panel && (
             <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
               {rewards.total.toLocaleString('en-US')} pts

@@ -1133,3 +1133,26 @@ html[data-askbar] .toasts {
   width: 56px;
   height: 48px;
 }
+
+/* Glance rows (Today, Course, Plan): one panel per number instead of one framed strip. */
+.glance {
+  gap: 12px;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible;
+}
+.glance-cell,
+.glance-cell + .glance-cell,
+.glance-cell:nth-child(n + 3) {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+}
+.glance-cell:hover {
+  background: var(--surface-2);
+}
+.plan-glance .glance-cell:hover {
+  background: var(--panel);
+}

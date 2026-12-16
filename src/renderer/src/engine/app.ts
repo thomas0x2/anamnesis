@@ -1702,6 +1702,8 @@ export class AppController {
   }
 
   async touchChatIndex(c: ChatRecord): Promise<void> {
+    // demo sessions stay out of the course's chat list (master's sidebar reads it)
+    if (isDemoId(c.id)) return
     // a late save from a chat of another course (after a course switch) must not land in this course's list
     if (this.chat.get()?.chat.id !== c.id && !this.chats.get().some((x) => x.id === c.id)) return
     const entry: ChatIndexEntry = { id: c.id, title: c.title, mode: c.mode, goalConceptId: c.goalConceptId, updatedAt: c.updatedAt }

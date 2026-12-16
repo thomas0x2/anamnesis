@@ -1,4 +1,4 @@
-// The window: top bar navigation, the recent chats sidebar (with Settings), the routed view, toasts, the script drawer and onboarding.
+// The window: top bar navigation, the recent chats sidebar (with Settings), the progress sidebar, the routed view, toasts, the script drawer and onboarding.
 import { GlassTabs } from './liquid-glass/glass-tabs'
 import { GlassLayer } from './liquid-glass/glass-layer'
 import { itemsReached } from '@shared/detour'
@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElemen
 import { AskBar } from './components/AskBar'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
 import { ChatRail, RailToggle, railOpen } from './components/ChatRail'
+import { PanelToggle, ProgressPanel, panelOpen } from './components/ProgressPanel'
 import { BrandMark, Icon } from './components/Icon'
 import { ScriptPeek } from './components/PdfPage'
 import { BreakLayer, StudyPill } from './components/StudyTime'
@@ -61,6 +62,7 @@ export function App(): ReactElement {
       <div className="drag-strip" />
       <TopBar key={`top-${courseKey}`} />
       <ChatRail />
+      <ProgressPanel />
       <main className="main" ref={main}>
         <RouteView key={courseKey} route={route} />
       </main>
@@ -141,6 +143,8 @@ function TopBar(): ReactElement {
   const progress = useTopProgress(route)
   // Settings lives at the bottom of the sidebar; with the sidebar hidden it comes back to the top bar
   const rail = useStore(railOpen)
+  // the progress meter and the timer live in the progress sidebar while it is expanded
+  const panel = useStore(panelOpen)
   // Count badges on the tabs: new files in the course folder, a solution being checked, reviews due.
   const badge = (name: Route['name']): ReactElement | null => {
     if (name === 'materials' && (jobRunning || pending > 0))
@@ -173,7 +177,7 @@ function TopBar(): ReactElement {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const content = `${width}|${rail}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
+  const content = `${width}|${rail}|${panel}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
   useLayoutEffect(() => setFit(0), [content])
   useLayoutEffect(() => {
     const el = bar.current
@@ -182,8 +186,11 @@ function TopBar(): ReactElement {
     // Fold as if the Continue button were there, so the tabs don't change when it comes and goes.
     const reserve = el.querySelector('.resume-pill') ? 0 : 36
     const right = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
-    const items = [...el.children].map((c) => c.getBoundingClientRect())
-    const overflows = items.some((r) => r.right > right + 1) || items.some((r, i) => i > 0 && r.left < items[i - 1].right - 1 + (i === items.length - 1 ? reserve : 0))
+    const kids = [...el.children]
+    const items = kids.map((c) => c.getBoundingClientRect())
+    // the reserve goes before the right-hand cluster (the progress sidebar button may follow it)
+    const endAt = kids.findIndex((c) => c.classList.contains('topbar-end'))
+    const overflows = items.some((r) => r.right > right + 1) || items.some((r, i) => i > 0 && r.left < items[i - 1].right - 1 + (i === endAt ? reserve : 0))
     if (overflows) setFit(fit + 1)
   }, [fit, content])
 
@@ -216,20 +223,26 @@ function TopBar(): ReactElement {
           }))}
         />
       </div>
-      <div data-glass-host="" className="topbar-end">
-        <GlassLayer material="clear" swell={false} blur={8} />
-        {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
-        {progress && <ProgressMeter p={progress} />}
-        <StudyPill />
-        {!rail && (
-          <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
-            <Icon name="settings" size={16} />
-          </button>
-        )}
-        <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
-          {rewards.total.toLocaleString('en-US')} pts
-        </span>
-      </div>
+      {/* with the progress sidebar expanded, the meter, the timer and the points live there; the cluster stays for the rest */}
+      {(!panel || !rail || (sc && route !== 'session' && route !== 'home' && route !== 'course')) && (
+        <div data-glass-host="" className="topbar-end">
+          <GlassLayer material="clear" swell={false} blur={8} />
+          {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
+          {!panel && progress && <ProgressMeter p={progress} onClick={() => panelOpen.set(true)} />}
+          {!panel && <StudyPill />}
+          {!rail && (
+            <button className={`nav-item icon ${route === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} aria-label="Settings" title="Settings">
+              <Icon name="settings" size={16} />
+            </button>
+          )}
+          {!panel && (
+            <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
+              {rewards.total.toLocaleString('en-US')} pts
+            </span>
+          )}
+        </div>
+      )}
+      {!panel && <PanelToggle />}
     </header>
   )
 }
@@ -253,7 +266,17 @@ function Toasts(): ReactElement {
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`}>
-          {t.points ? <span className="pts">+{t.points}</span> : <Icon name={t.kind === 'error' ? 'alert' : 'info'} size={17} style={{ color: t.kind === 'error' ? 'var(--bad)' : 'var(--info)' }} />}
+          {t.points ? (
+            <span className="pts">+{t.points}</span>
+          ) : (
+            <Icon
+              name={t.kind === 'error' ? 'alert' : 'info'}
+              size={17}
+              style={{
+                color: t.kind === 'error' ? 'var(--bad)' : 'var(--info)'
+              }}
+            />
+          )}
           <span>{t.text}</span>
         </div>
       ))}

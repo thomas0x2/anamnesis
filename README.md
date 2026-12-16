@@ -73,7 +73,7 @@ The tutor can run code on your computer: **run blocks** on a card let you edit a
 
 **Plan** looks across all courses. It estimates the work left before each exam (concepts to learn, reviews due, problem sets and mock exams still to do, timed from your logged minutes) and spreads it over the days until a week before the exam, so you see how long to study each day in total and per course. The next concept always works toward one problem set at a time, prerequisites first, and once a set's topics are covered the plan suggests solving it while it is fresh. Concepts no problem set or mock exam needs are skipped by default. Due reviews take at most about a quarter of the day's time while there is new material left. Once you start a course, the plan keeps you on it for a block (90 minutes by default) instead of flipping between courses.
 
-**Today** is the overview across all courses: what is left of today's study time, where to start, what is due soon, each course's status and study time over two weeks. **Course** is the dashboard of the course picked in the sidebar. The sidebar on the left lists your courses, the most recent tutor chats of every course (a click opens one, in its course) and Settings; it folds to a thin rail.
+**Today** is the overview across all courses: what is left of today's study time, where to start, what is due soon, each course's status and study time over two weeks. **Course** is the dashboard of the course picked in the sidebar. The sidebar on the left lists your courses, the most recent tutor chats of every course (a click opens one, in its course) and Settings. It runs the full height of the window; the sidebar button at the top left (or Cmd/Ctrl+B) hides it completely and brings it back.
 
 ### Study time and breaks
 

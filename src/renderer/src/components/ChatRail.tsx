@@ -1,13 +1,12 @@
 // The left sidebar: the courses (pick one, or make a new one), the most recent tutor chats of every course
-// (a click opens one, switching course when needed), a new chat, and Settings at the bottom. It folds to a
-// thin rail; the choice is kept.
+// (a click opens one, switching course when needed), a new chat, and Settings at the bottom. It
+// hides completely (its sidebar button, or Cmd/Ctrl+B); the choice is kept.
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useApp } from '../engine/app'
 import type { RecentChat } from '../engine/chat'
-import { useStore } from '../engine/store'
+import { createStore, useStore, type Store } from '../engine/store'
 import { Icon } from './Icon'
 import { Markdown } from './Markdown'
-import { abbr } from '../lib/courseName'
 import { CourseDialog } from '../views/MaterialsView'
 import { COURSE_COLORS } from '../views/HomeView'
 
@@ -34,26 +33,47 @@ function groupOf(iso: string, now: Date): string {
   return 'Earlier'
 }
 
-export function useRailOpen(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(() => {
-    const o = readOpen()
-    document.documentElement.dataset.rail = o ? 'open' : 'folded'
-    return o
-  })
-  useEffect(() => {
-    document.documentElement.dataset.rail = open ? 'open' : 'folded'
-    try {
-      localStorage.setItem(KEY, open ? '1' : '0')
-    } catch {
-      // private mode: the choice just isn't kept
-    }
-  }, [open])
-  return [open, setOpen]
+/** Whether the sidebar is shown; shared by the sidebar and the toggle in the top bar. */
+export const railOpen: Store<boolean> = createStore(readOpen())
+
+function applyRail(open: boolean): void {
+  document.documentElement.dataset.rail = open ? 'open' : 'hidden'
+  try {
+    localStorage.setItem(KEY, open ? '1' : '0')
+  } catch {
+    // private mode: the choice just isn't kept
+  }
+}
+applyRail(railOpen.get())
+railOpen.subscribe(() => applyRail(railOpen.get()))
+
+export const toggleRail = (): void => railOpen.set((o) => !o)
+
+/** The sidebar button: top right of the sidebar when it is shown, top left of the top bar when it is hidden. */
+export function RailToggle(): ReactElement {
+  const open = useStore(railOpen)
+  const label = open ? 'Hide sidebar' : 'Show sidebar'
+  return (
+    <button className={`rail-toggle ${open ? 'on' : ''}`} onClick={toggleRail} title={`${label} (⌘B)`} aria-label={label} aria-expanded={open}>
+      <Icon name="sidebar" size={17} />
+    </button>
+  )
 }
 
-export function ChatRail(): ReactElement {
+export function ChatRail(): ReactElement | null {
   const app = useApp()
-  const [open, setOpen] = useRailOpen()
+  const open = useStore(railOpen)
+  // Cmd/Ctrl+B shows and hides the sidebar
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        toggleRail()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const recent = useStore(app.recentChats)
   const courses = useStore(app.courses)
   const route = useStore(app.ui, (u) => u.route.name)
@@ -76,13 +96,16 @@ export function ChatRail(): ReactElement {
   const [creating, setCreating] = useState(false)
   const color = (id: string): string => COURSE_COLORS[Math.max(0, courses.findIndex((c) => c.id === id)) % COURSE_COLORS.length]
 
+  if (!open) return null
+
   return (
-    <aside className={`chat-rail ${open ? 'open' : 'folded'}`} aria-label="Recent tutor chats">
+    <aside className="chat-rail" aria-label="Courses and recent tutor chats">
+      {/* the window's title strip: macOS window buttons on the left, the sidebar button on the right */}
+      <div className="rail-top">
+        <RailToggle />
+      </div>
       <div className="rail-head">
-        <button className="rail-icon" onClick={() => setOpen(!open)} title={open ? 'Hide recent chats' : 'Show recent chats'} aria-label={open ? 'Hide recent chats' : 'Show recent chats'} aria-expanded={open}>
-          <Icon name="sidebar" size={17} />
-        </button>
-        {open && <span className="rail-title">Courses</span>}
+        <span className="rail-title">Courses</span>
       </div>
 
       <div className="rail-courses" role="radiogroup" aria-label="Courses">
@@ -96,56 +119,52 @@ export function ChatRail(): ReactElement {
             title={`${c.title}${c.term ? ` · ${c.term}` : ''}`}
           >
             <span className="dot" style={{ background: color(c.id) }} />
-            {open ? <span className="t">{c.short}</span> : <span className="abbr">{abbr(c.short)}</span>}
-            {open && c.term && <span className="s">{c.term}</span>}
+            <span className="t">{c.short}</span>
+            {c.term && <span className="s">{c.term}</span>}
           </button>
         ))}
         <button className="rail-course-row rail-add" onClick={() => setCreating(true)} title="New course" aria-label="New course…">
           <Icon name="plus" size={13} />
-          {open && <span className="t">New course…</span>}
+          <span className="t">New course…</span>
         </button>
       </div>
 
       <div className="rail-head rail-chats-head">
-        {open && <span className="rail-title">Recent chats</span>}
-        <button className={`rail-icon ${open ? 'rail-new' : ''}`} onClick={newChat} title={`New chat in ${short.get(courseId) ?? 'this course'}`} aria-label="New chat">
-          <Icon name={open ? 'plus' : 'chat'} size={16} />
+        <span className="rail-title">Recent chats</span>
+        <button className="rail-icon rail-new" onClick={newChat} title={`New chat in ${short.get(courseId) ?? 'this course'}`} aria-label="New chat">
+          <Icon name="plus" size={16} />
         </button>
       </div>
 
-      {open ? (
-        <nav className="rail-list">
-          {groups.length === 0 && <p className="rail-empty">Your tutor chats from every course show up here.</p>}
-          {groups.map((g) => (
-            <div key={g.label} className="rail-group">
-              <div className="rail-group-label">{g.label}</div>
-              {g.items.map((c) => (
-                <button
-                  key={`${c.courseId}/${c.id}`}
-                  className={`rail-chat ${current === c.id && route === 'session' ? 'on' : ''}`}
-                  onClick={() => void app.openRecentChat(c.courseId, c.id)}
-                  title={`${short.get(c.courseId)} · ${MODE_LABEL[c.mode] ?? 'Chat'}`}
-                >
-                  <span className="rail-chat-t">
-                    <Markdown text={c.title} inline />
-                  </span>
-                  <span className="rail-chat-meta">
-                    <span className={`rail-course ${c.courseId === courseId ? 'here' : ''}`}>{short.get(c.courseId)}</span>
-                    <span>{MODE_LABEL[c.mode] ?? 'Chat'}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-      ) : (
-        <div className="rail-spacer" />
-      )}
+      <nav className="rail-list">
+        {groups.length === 0 && <p className="rail-empty">Your tutor chats from every course show up here.</p>}
+        {groups.map((g) => (
+          <div key={g.label} className="rail-group">
+            <div className="rail-group-label">{g.label}</div>
+            {g.items.map((c) => (
+              <button
+                key={`${c.courseId}/${c.id}`}
+                className={`rail-chat ${current === c.id && route === 'session' ? 'on' : ''}`}
+                onClick={() => void app.openRecentChat(c.courseId, c.id)}
+                title={`${short.get(c.courseId)} · ${MODE_LABEL[c.mode] ?? 'Chat'}`}
+              >
+                <span className="rail-chat-t">
+                  <Markdown text={c.title} inline />
+                </span>
+                <span className="rail-chat-meta">
+                  <span className={`rail-course ${c.courseId === courseId ? 'here' : ''}`}>{short.get(c.courseId)}</span>
+                  <span>{MODE_LABEL[c.mode] ?? 'Chat'}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
 
       <div className="rail-foot">
         <button className={`rail-icon rail-settings ${route === 'settings' ? 'on' : ''}`} onClick={() => app.go({ name: 'settings' })} title="Settings" aria-label="Settings">
           <Icon name="settings" size={17} />
-          {open && <span>Settings</span>}
+          <span>Settings</span>
         </button>
       </div>
       {creating && <CourseDialog onClose={() => setCreating(false)} />}

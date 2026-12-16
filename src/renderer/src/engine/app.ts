@@ -55,6 +55,7 @@ import { BackgroundWork } from './background'
 import { learnerTopics } from '@shared/taskMap'
 import { mapTasks, notebookTasks, runQueue, withNotebooks, type CourseHost, type MaterialJob } from '@shared/courseWork'
 import { SessionController } from './session'
+import { isDemoChatId } from './demoChats'
 import { buildTriviaPrompt, conceptsToCover, emptyTrivia, fakeTrivia, mergeTrivia, normalizeTrivia, normalizeTriviaFile, pruneTrivia, TRIVIA_SYSTEM, triviaSchema, type TriviaFile } from '@shared/trivia'
 import { generateWithRetry } from '@shared/retry'
 import { createStore, type Store } from './store'
@@ -176,11 +177,6 @@ const stateName = (courseId: string): string => (courseId === 'numcs' ? 'state' 
 const RECENT_LIMIT = 40
 const sortRecent = (xs: RecentChat[]): RecentChat[] => [...xs].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)).slice(0, RECENT_LIMIT)
 const chatsName = (courseId: string): string => (courseId === 'numcs' ? 'chats-index' : `courses/${courseId}/chats-index`)
-/**
- * Sessions made by the demo mode of the presenter branch ("demo") share the data folder but are not the learner's
- * own: they never show in chat lists and are never resumed (their files stay on disk and are harmless).
- */
-export const isDemoChatId = (id: unknown): boolean => typeof id === 'string' && /^[cs]_demo_/.test(id)
 /** A course's chat list as saved, without broken entries and demo sessions. */
 const ownChats = (l: unknown): ChatIndexEntry[] => (Array.isArray(l) ? (l as ChatIndexEntry[]).filter((e) => e && typeof e.id === 'string' && !isDemoChatId(e.id)) : [])
 

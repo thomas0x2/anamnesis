@@ -4,6 +4,7 @@ import { GlassLayer } from './liquid-glass/glass-layer'
 import { itemsReached } from '@shared/detour'
 import { dueConcepts } from '@shared/selection'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { AskBar } from './components/AskBar'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
 import { ChatRail } from './components/ChatRail'
 import { BrandMark, Icon } from './components/Icon'
@@ -63,6 +64,7 @@ export function App(): ReactElement {
       <main className="main" ref={main}>
         <RouteView key={courseKey} route={route} />
       </main>
+      <AskBar />
       <ScriptPeek />
       <Toasts />
       <BreakLayer />

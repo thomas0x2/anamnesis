@@ -21,6 +21,7 @@ import { nowIso, truncate, uid } from '@shared/util'
 import { CODE_RUN_EVENT, WIDGET_ERROR_EVENT, type CodeRunDetail, type WidgetErrorDetail } from '../widgets/events'
 import { codeEnvLine, describeRun, runLanguage, runsNote, type CodeEnv } from '@shared/codeRun'
 import type { AppController } from './app'
+import { lookupCourse, lookupLearner, lookupScript } from './lookups'
 import { SessionController } from './session'
 import { createStore, type Store } from './store'
 
@@ -724,67 +725,17 @@ export class ChatController {
     )
   }
 
-  // ------------------------------------------------------------ look-ups
+  // ------------------------------------------------------------ look-ups (shared with the app-wide assistant)
   private readScript(args: Record<string, unknown>): AgentToolResult {
-    const sc = this.app.script
-    if (!sc.ready) return { text: 'No course materials are loaded in the app (the learner can add them on the Materials page). Use the page references from the course concepts instead.' }
-    const pages = Array.isArray(args.pages) ? args.pages.map(Number).filter((n) => Number.isFinite(n)) : []
-    if (pages.length) {
-      const a = Math.max(1, Math.round(pages[0]))
-      const b = Math.max(a, Math.min(a + 3, Math.round(pages[1] ?? pages[0])))
-      const got = sc.range([a, b], 4)
-      if (!got.length) return { text: `No text on pages ${a}-${b}.` }
-      return { text: got.map((p) => `${pageHeader(p)}\n${p.text.trim()}`).join('\n\n') }
-    }
-    const q = typeof args.query === 'string' ? args.query : ''
-    if (!q.trim()) return { text: 'Give pages or a query.', isError: true }
-    const hits = sc.search(q, 12)
-    if (!hits.length) return { text: `No matches for "${q}".` }
-    return { text: hits.map((h) => `page ${h.page} (${h.title}): ${h.snippet}`).join('\n') }
+    return lookupScript(this.app, args)
   }
 
   private course(args: Record<string, unknown>): AgentToolResult {
-    const g = this.app.graph
-    const ids = Array.isArray(args.conceptIds) ? args.conceptIds.map(String).filter((id) => g.get(id)) : []
-    if (ids.length) {
-      return {
-        text: ids
-          .slice(0, 12)
-          .map((id) => {
-            const c = g.get(id)!
-            return [
-              `${c.id}: ${c.title} (${c.de}), chapter ${c.chapter}, ${c.tier}`,
-              `  summary: ${c.summary}`,
-              `  why: ${c.why}`,
-              `  requires: ${c.requires.map((r) => `${r} (${g.title(r)})`).join(', ') || 'nothing'}`,
-              `  enables: ${g.descendants(id, 1).map((r) => `${r} (${g.title(r)})`).join(', ') || 'nothing'}`,
-              `  script: ${c.refs.join(', ') || 'no labels'}${conceptPlaces(c) ? `, ${conceptPlaces(c)}` : ''}`,
-              c.demos.length ? `  demos: ${c.demos.join(', ')}` : ''
-            ]
-              .filter(Boolean)
-              .join('\n')
-          })
-          .join('\n\n')
-      }
-    }
-    const q = String(args.query ?? '').toLowerCase().trim()
-    const list = this.app.course.concepts.filter((c) => !q || `${c.id} ${c.title} ${c.de} ${c.summary}`.toLowerCase().includes(q))
-    if (!list.length) return { text: `No concept matches "${q}".` }
-    return { text: list.slice(0, 40).map((c) => `${c.id}: ${c.title} (${c.de}) [ch. ${c.chapter}]`).join('\n') }
+    return lookupCourse(this.app, args)
   }
 
   private learner(args: Record<string, unknown>): AgentToolResult {
-    const g = this.app.graph
-    const learner = this.app.state.get().learner
-    const now = new Date()
-    const due = dueConcepts(learner, now).filter((id) => g.get(id))
-    let ids = Array.isArray(args.conceptIds) ? args.conceptIds.map(String).filter((id) => g.get(id)) : []
-    if (!ids.length) ids = [...new Set([...Object.keys(learner.concepts).filter((id) => getConcept(learner, id).evidence.length), ...due])].filter((id) => g.get(id))
-    const lines = ids.slice(0, 40).map((id) => conceptModelLine(g, learner.concepts[id], id, now))
-    const out = [lines.length ? lines.join('\n') : 'No evidence about any concept yet: this learner is new to the app.']
-    out.push('', due.length ? `Due for spaced review now: ${due.slice(0, 15).map((id) => `${id} (${g.title(id)})`).join(', ')}` : 'Nothing is due for review.')
-    if (learner.profile.length) out.push('', 'Profile:', ...learner.profile.slice(-12).map((p) => `- ${p.text}`))
-    return { text: out.join('\n') }
+    return lookupLearner(this.app, args)
   }
 
   /** A streamed, not yet called card tool: the parsed partial input, for an early preview. */

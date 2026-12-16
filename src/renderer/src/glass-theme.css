@@ -761,3 +761,233 @@ body {
 .rail-chats-head {
   padding-top: 10px;
 }
+
+/* The chat box at the bottom of every screen (AskBar): a floating glass composer, and above it the conversation
+   on a frosted panel. Centred over the content column (right of the chats rail when there is one). */
+html[data-askbar] .main {
+  padding-bottom: 104px;
+}
+html[data-askbar] .toasts {
+  bottom: 96px;
+}
+.askbar {
+  position: fixed;
+  left: calc(var(--rail-w, 0px) + var(--rail-gap, 0px));
+  right: 0;
+  bottom: 18px;
+  /* over the page, under the floating top bar's menus, the page viewer, modals and toasts */
+  z-index: 24;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px;
+  pointer-events: none;
+}
+.askbar-inner {
+  pointer-events: auto;
+  width: min(760px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.askbar .askbar-composer {
+  background: rgba(24, 26, 32, 0.72) !important;
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  padding-left: 18px !important;
+  gap: 6px;
+}
+.askbar .askbar-composer:focus-within {
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(61, 139, 255, 0.55),
+    var(--focus-ring);
+}
+.askbar-lead {
+  color: #8db9ff;
+  flex: none;
+}
+.askbar .askbar-composer .textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  color: var(--text);
+  font: 400 14.5px/1.45 var(--font);
+  outline: none;
+}
+.askbar-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(58vh, 580px);
+  border-radius: 22px;
+  background: rgba(16, 17, 21, 0.88);
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  animation: askbar-in 160ms ease-out;
+}
+@keyframes askbar-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.askbar-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 10px 20px;
+  border-bottom: 1px solid var(--panel-line);
+}
+.askbar-title {
+  font: 600 13.5px var(--font);
+  color: var(--text);
+}
+.askbar-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-3, var(--text-2));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.askbar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 3px rgba(61, 139, 255, 0.18);
+}
+.askbar-dot.busy {
+  animation: askbar-pulse 1.1s ease-in-out infinite;
+}
+@keyframes askbar-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.askbar-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.askbar-icon:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+.askbar-list {
+  overflow-y: auto;
+  padding: 16px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.askbar-msg {
+  font-size: 14.5px;
+  line-height: 1.55;
+  max-width: 100%;
+}
+.askbar-msg.user {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: 8px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: rgba(61, 139, 255, 0.16);
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.askbar-msg.tutor {
+  align-self: stretch;
+  color: var(--text);
+}
+.askbar-msg.tutor p {
+  margin: 0 0 8px;
+}
+.askbar-msg.tutor p:last-child,
+.askbar-msg.tutor ul:last-child,
+.askbar-msg.tutor ol:last-child {
+  margin-bottom: 0;
+}
+.askbar-msg.tutor ul,
+.askbar-msg.tutor ol {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.askbar-tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.askbar-tool svg {
+  color: #8db9ff;
+}
+.askbar-tool.running svg {
+  animation: askbar-spin 1s linear infinite;
+}
+.askbar-tool.error svg {
+  color: var(--bad);
+}
+@keyframes askbar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.askbar-note.error {
+  font-size: 13px;
+  color: var(--bad);
+}
+.askbar-thinking {
+  display: flex;
+  gap: 5px;
+  padding: 4px 0;
+}
+.askbar-thinking span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+  animation: askbar-pulse 1s ease-in-out infinite;
+}
+.askbar-thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.askbar-thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.askbar-empty p {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.askbar-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.askbar-chip {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+  font: 13px var(--font);
+  cursor: pointer;
+}
+.askbar-chip:hover {
+  background: rgba(61, 139, 255, 0.2);
+}

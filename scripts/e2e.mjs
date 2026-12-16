@@ -725,6 +725,37 @@ async function pickCourse(page, name) {
 
 const nav = (page, name) => page.getByRole('radiogroup', { name: 'Main' }).getByRole('radio', { name, exact: true })
 
+/** The chat box at the bottom of every screen: it lists concepts and adds one through its app tools, and starts a session. */
+async function askBarFlow(page) {
+  await nav(page, 'Course map').click()
+  const box = page.getByRole('textbox', { name: 'Ask the tutor' })
+  await box.waitFor()
+  await box.fill('Give me a list of concepts')
+  await box.press('Enter')
+  const panel = page.getByRole('region', { name: 'Chat with the tutor' })
+  await panel.locator('.askbar-tool.done', { hasText: 'Listed concepts' }).waitFor({ timeout: 15_000 })
+  await panel.locator('.askbar-msg.tutor', { hasText: /concepts in/ }).waitFor({ timeout: 15_000 })
+  if (shotsDir) await page.screenshot({ path: join(shotsDir, `${String(++shotN).padStart(2, '0')}-askbar-list.png`) })
+  step('chat box: the tutor lists the concepts with its app tool')
+  await box.fill('Add a concept "Horner scheme for derivatives"')
+  await box.press('Enter')
+  await panel.locator('.askbar-tool.done', { hasText: 'Added the concept' }).waitFor({ timeout: 15_000 })
+  await panel.locator('.askbar-msg.tutor', { hasText: /to chapter \d+/ }).waitFor({ timeout: 15_000 })
+  // it is on the map now: the tutor finds it again
+  await box.fill('List the concepts "Horner"')
+  await box.press('Enter')
+  await panel.locator('.askbar-msg.tutor', { hasText: /Horner scheme for derivatives/ }).waitFor({ timeout: 15_000 })
+  await page.keyboard.press('Escape')
+  await page.locator('.askbar-panel').waitFor({ state: 'detached' })
+  step('chat box: the tutor adds a concept to the course map')
+  await nav(page, 'Today').click()
+  await box.fill('Start a chat session about Chebyshev nodes')
+  await box.press('Enter')
+  await page.locator('.session').waitFor({ timeout: 15_000 })
+  if (await box.count()) throw new Error('the chat box shows inside a tutor session')
+  step('chat box: the tutor starts a session (the box hides inside it)')
+}
+
 async function flow(page) {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`[console] ${m.text()}`)
@@ -947,6 +978,7 @@ async function flow(page) {
   await proofFlow(page)
   await codeFillFlow(page)
   await runBlockFlow(page)
+  await askBarFlow(page)
   if (electronMode) {
     // the New course dialog (opened from the sidebar) must sit outside its window-drag region: on macOS that region
     // swallows clicks on inputs (Playwright's synthetic clicks are not affected, so check the CSS)

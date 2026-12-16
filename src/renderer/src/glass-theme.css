@@ -73,11 +73,30 @@ body {
 /* Glass hosts in the top bar: the tab track, the course chip, the resume pill and the right-hand cluster. */
 /* The tabs sit right after the course chip and never move when the right-hand cluster changes
    (Continue pill, timer): a moving track made the lens jump. */
+/* The tabs are icons only, in two capsules (Today and Plan, then the course's screens), centred in the window
+   whether the sidebar is shown or not (the top bar spans the whole window, so 50% is the window's middle). The
+   right-hand cluster keeps to the right edge. */
+.top-nav {
+  position: absolute;
+  /* centred in the window; only a narrow window with the sidebar shown shifts it right to clear the sidebar */
+  left: max(50%, calc(var(--rail-w) + 230px + 8px));
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
 .glass-nav-wrap {
-  margin: 0 auto 0 0;
   border-radius: 999px;
   padding: 0;
   flex: none;
+}
+.topbar .top-nav + * {
+  margin-left: auto;
+}
+.glass-nav [role='radio'] {
+  min-width: 42px;
 }
 .topbar-end {
   padding: 6px 10px !important;
@@ -157,24 +176,15 @@ body {
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
-/* Fold levels (TopBar measures and steps down while the bar overflows), as in styles.css. */
-.topbar.fit-1 .glass-nav [role='radio'],
-.topbar.fit-2 .glass-nav [role='radio'] {
-  padding-inline: 9px !important;
-}
-.topbar.fit-2 .glass-nav [role='radio'] > span:first-of-type:has(svg) {
+/* Fold levels (TopBar measures and steps down while the bar overflows): the tabs are icons already, so the
+   right-hand cluster gives way: 1 drops the points, 2 the timer's state word, 3 shortens the meter track and
+   4 drops it (styles.css). */
+.topbar.fit-2 .study-timer .study-pill .study-due,
+.topbar.fit-3 .study-timer .study-pill .study-due {
   display: none;
 }
-.topbar.fit-3 .glass-nav .nav-label,
-.topbar.fit-4 .glass-nav .nav-label {
-  display: none;
-}
-.topbar.fit-3 .glass-nav [role='radio']:has([data-glass-highlight]) .nav-label {
-  display: inline;
-}
-.topbar.fit-3 .glass-nav [role='radio'],
-.topbar.fit-4 .glass-nav [role='radio'] {
-  padding-inline: 8px !important;
+.topbar.fit-3 .pm-track {
+  width: 36px !important;
 }
 
 /* Primary buttons and composers carry tinted / clear glass. */
@@ -1010,398 +1020,15 @@ html[data-askbar] .toasts {
 .rail-toggle.on {
   color: #8fbcff;
 }
-/* ------------------------------------------------------------ progress sidebar (ProgressPanel)
-   The right-hand twin of the chats sidebar: full window height, a flat panel down the right edge. Hidden,
-   only its button shows at the top bar's right end; the meter and timer stay in the top bar as before. */
-:root {
-  --pp-w: 0px;
-}
-:root[data-panel='open'] {
-  --pp-w: 300px;
-}
-.main {
-  padding-right: var(--pp-w);
-}
-:root[data-panel='open'] .topbar {
-  padding-right: calc(var(--pp-w) + 20px) !important;
-}
-.askbar {
-  right: var(--pp-w, 0px);
-}
-.topbar > .panel-toggle {
-  margin: 0 0 0 -4px;
-}
-.progress-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--pp-w);
-  z-index: 26;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--panel);
-  border-left: 1px solid var(--panel-line);
-  overflow: hidden;
-}
-.progress-panel button {
-  -webkit-app-region: no-drag;
-}
-.pp-top {
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: 72px;
-  padding: 0 20px 0 18px;
-  -webkit-app-region: drag;
-}
-.pp-top .panel-toggle {
-  margin: 0;
-}
-.pp-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 0 24px;
-}
-.pp-sec {
-  padding: 12px 16px 14px 18px;
-  border-top: 1px solid var(--panel-line);
-}
-.pp-sec.pp-now {
-  border-top: 0;
-  padding-top: 0;
-}
-.pp-h {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-}
-.pp-h-n {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-.pp-sub {
-  margin: 12px 0 4px;
-  font-size: 11.5px;
-  color: var(--faint, var(--muted));
-}
-.pp-sub b {
-  color: var(--text-2, var(--text));
-  font-weight: 500;
-}
-.pp-meter-row .progress-meter {
-  width: 100%;
-  border: 0 !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  border-radius: 12px !important;
-  padding: 10px 12px !important;
-}
-.pp-meter-row .pm-track {
-  flex: 1;
-  width: auto !important;
-}
-.pp-timer-row {
-  margin-top: 8px;
-}
-.pp-timer-row .study-timer {
-  display: flex;
-  width: 100%;
-  gap: 6px;
-}
-.pp-timer-row .study-pill {
-  flex: 1;
-  justify-content: flex-start;
-  border: 0 !important;
-  border-radius: 12px !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  padding: 8px 12px !important;
-  font-family: var(--font) !important;
-  font-size: 13px !important;
-}
-.pp-timer-row .study-toggle {
-  border: 0 !important;
-  border-radius: 12px !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  width: 36px;
-}
-.pp-timer-row .study-pill:hover,
-.pp-timer-row .study-toggle:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
-}
-.pp-kv {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 5px 10px;
-  margin-top: 12px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.pp-kv b {
-  font-weight: 500;
-  color: var(--text);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.pp-bar {
-  position: relative;
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-.pp-bar > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.35);
-}
-.pp-bar.hot > span {
-  background: var(--brand);
-}
-.pp-course,
-.pp-concept,
-.pp-focus,
-.pp-set,
-.pp-link,
-.pp-callout {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 5px 8px;
-  margin: 0 -8px;
-  width: calc(100% + 16px);
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-2, var(--text));
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.pp-course:hover,
-.pp-concept:hover,
-.pp-focus:hover,
-.pp-set:hover,
-.pp-link:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text);
-}
-.pp-course .dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-}
-.pp-course .t {
-  width: 64px;
-  flex: none;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.pp-course.on .t {
-  color: var(--text);
-  font-weight: 500;
-}
-.pp-course .pp-bar {
-  flex: 1;
-}
-.pp-course .n,
-.pp-set .n,
-.pp-chapter .n {
-  flex: none;
-  min-width: 34px;
-  text-align: right;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.pp-concept .t,
-.pp-focus .t,
-.pp-set .t {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.pp-focus {
-  padding-top: 6px;
-  padding-bottom: 6px;
-  font-size: 14px;
-  color: var(--text);
-  font-weight: 500;
-}
-.pp-focus .t {
-  white-space: normal;
-}
-.pp-why {
-  margin: 2px 0 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.pp-go {
-  margin: 2px 0 4px;
-}
-.pp-more {
-  padding: 2px 0 0 19px;
-  font-size: 11.5px;
-  color: var(--faint, var(--muted));
-}
-.pp-link {
-  margin-top: 10px;
-  color: #8fbcff;
-  font-size: 12.5px;
-}
-.pp-link:hover {
-  color: #cfe1ff;
-}
-.pp-chapter {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 54px auto;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  margin: 0 -8px;
-  border-radius: 9px;
-  font-size: 12.5px;
-  color: var(--text-2, var(--text));
-}
-.pp-chapter.on {
-  background: rgba(61, 139, 255, 0.14);
-  color: var(--text);
-}
-.pp-chapter .num {
-  font-size: 11.5px;
-  color: var(--faint, var(--muted));
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.pp-chapter.on .num {
-  color: #8fbcff;
-}
-.pp-chapter .t {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.pp-chbar {
-  position: relative;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-.pp-chbar > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 2px;
-}
-.pp-chbar .started {
-  background: rgba(61, 139, 255, 0.4);
-}
-.pp-chbar .prof {
-  background: var(--brand);
-}
-.pp-sets {
-  display: flex;
-  flex-direction: column;
-  margin-top: 6px;
-}
-.pp-set {
-  padding-top: 4px;
-  padding-bottom: 4px;
-  font-size: 12.5px;
-}
-.pp-set-mark {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  color: var(--good, #6fbf85);
-}
-.pp-here {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--brand);
-  box-shadow: 0 0 0 3px rgba(61, 139, 255, 0.25);
-}
-.pp-set-bar {
-  flex: none;
-  width: 54px;
-}
-.pp-set.done .t,
-.pp-set.done .n {
-  color: var(--faint, var(--muted));
-}
-.pp-set.target {
-  background: rgba(61, 139, 255, 0.12);
-  color: var(--text);
-}
-.pp-set.solvable .n {
-  color: #8fbcff;
-}
-.pp-target {
-  margin-bottom: 4px;
-}
-.pp-callout {
-  align-items: flex-start;
-  margin-bottom: 6px;
-  padding: 8px 10px;
-  background: rgba(61, 139, 255, 0.14);
-  color: var(--text);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-.pp-callout svg {
-  flex: none;
-  margin-top: 2px;
-  color: #8fbcff;
-}
-.pp-callout:hover {
-  background: rgba(61, 139, 255, 0.22);
-}
-.pp-callout b {
-  font-weight: 500;
-}
-:root[data-panel='open'] .toasts {
-  right: calc(var(--pp-w) + 20px);
-}
 
-/* ------------------------------------------------------------ sidebar morphs (lib/morph.ts)
-   Expanding or collapsing a sidebar runs as a view transition: the meter, the timer, the sidebar buttons and
-   the tab track glide from their old place to the new one, the sidebars slide in from their edge, and the page
-   itself switches at once (a crossfade of reflowed text looks smeared). */
-.topbar-end .progress-meter,
-.pp-meter-row .progress-meter {
-  view-transition-name: pp-meter;
-}
-.topbar-end .study-timer,
-.pp-timer-row .study-timer {
-  view-transition-name: pp-timer;
-}
-.panel-toggle {
-  view-transition-name: pp-toggle;
-}
-.rail-toggle:not(.panel-toggle) {
+/* ------------------------------------------------------------ sidebar morph (lib/morph.ts)
+   Showing or hiding the sidebar runs as a view transition: its button glides between the sidebar and the top
+   bar, the sidebar slides in from the edge, and the page itself switches at once (a crossfade of reflowed
+   text looks smeared). */
+.rail-toggle {
   view-transition-name: rail-toggle;
 }
-.topbar .glass-nav-wrap {
+.topbar .top-nav {
   view-transition-name: top-nav;
 }
 .topbar .brand {
@@ -1409,9 +1036,6 @@ html[data-askbar] .toasts {
 }
 .topbar-end {
   view-transition-name: top-end;
-}
-.progress-panel {
-  view-transition-name: pp-panel;
 }
 .chat-rail {
   view-transition-name: chat-rail;
@@ -1424,55 +1048,15 @@ html[data-askbar] .toasts {
   animation-duration: 0.34s;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-/* what travels stays above the sliding sidebars (a sidebar that slides in is captured last, so on top) */
-::view-transition-group(pp-meter),
-::view-transition-group(pp-timer),
-::view-transition-group(pp-toggle),
+/* the button stays above the sliding sidebar (a sidebar that slides in is captured last, so on top) */
 ::view-transition-group(rail-toggle) {
   z-index: 2;
-}
-/* the meter and the timer keep their look while they travel: no crossfade between two scaled pictures of it */
-::view-transition-old(pp-meter),
-::view-transition-old(pp-timer) {
-  animation: 0.14s ease-out both vt-fade-out;
-}
-::view-transition-new(pp-meter),
-::view-transition-new(pp-timer) {
-  animation: 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-fade-in;
-  height: 100%;
-  width: 100%;
-}
-::view-transition-new(pp-panel):only-child {
-  animation: 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-from-right;
-}
-::view-transition-old(pp-panel):only-child {
-  animation: 0.28s cubic-bezier(0.4, 0, 0.6, 1) both vt-to-right;
 }
 ::view-transition-new(chat-rail):only-child {
   animation: 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-from-left;
 }
 ::view-transition-old(chat-rail):only-child {
   animation: 0.28s cubic-bezier(0.4, 0, 0.6, 1) both vt-to-left;
-}
-@keyframes vt-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes vt-from-right {
-  from {
-    transform: translateX(100%);
-  }
-}
-@keyframes vt-to-right {
-  to {
-    transform: translateX(100%);
-  }
 }
 @keyframes vt-from-left {
   from {
@@ -1490,4 +1074,43 @@ html[data-askbar] .toasts {
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+/* ------------------------------------------------------------ sidebar as a floating panel (macOS Preview look)
+   The sidebar floats inside the window with a small inset and round corners; the window buttons sit in its
+   top strip, and the sidebar button is a glass capsule at the strip's right end, level with the window
+   buttons and the top bar (all centred 36px from the top). */
+.chat-rail {
+  top: 8px;
+  bottom: 8px;
+  left: 8px;
+  width: calc(var(--rail-w) - 8px);
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+}
+.rail-top {
+  height: 56px;
+  justify-content: flex-end;
+  padding: 0 10px 0 96px;
+}
+/* the sidebar button: a glass capsule, like Preview's */
+.rail-toggle {
+  width: 46px;
+  height: 34px;
+  margin-right: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 4px 14px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+}
+.rail-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.rail-toggle.on {
+  color: var(--text);
 }

@@ -106,7 +106,8 @@ function createWindow(): void {
     backgroundColor: '#0b0b0b',
     title: 'Anamnesis',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 16, y: 18 },
+    // level with the top bar and the sidebar buttons (centred 36px from the top), inside the floating left sidebar
+    trafficLightPosition: { x: 22, y: 29 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,

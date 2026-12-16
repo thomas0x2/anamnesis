@@ -1,4 +1,4 @@
-// The window: top bar navigation, the recent chats sidebar (with Settings), the progress sidebar, the routed view, toasts, the script drawer and onboarding.
+// The window: top bar navigation, the recent chats sidebar (with Settings), the routed view, toasts, the script drawer and onboarding.
 import { GlassTabs } from './liquid-glass/glass-tabs'
 import { GlassLayer } from './liquid-glass/glass-layer'
 import { itemsReached } from '@shared/detour'
@@ -7,8 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElemen
 import { AskBar } from './components/AskBar'
 import { ProgressMeter, useTopProgress } from './components/CourseProgress'
 import { ChatRail, RailToggle, railOpen } from './components/ChatRail'
-import { PanelToggle, ProgressPanel, panelOpen, setPanel } from './components/ProgressPanel'
-import { BrandMark, Icon } from './components/Icon'
+import { Icon } from './components/Icon'
 import { ScriptPeek } from './components/PdfPage'
 import { BreakLayer, StudyPill } from './components/StudyTime'
 import { useApp, type Route } from './engine/app'
@@ -62,7 +61,6 @@ export function App(): ReactElement {
       <div className="drag-strip" />
       <TopBar key={`top-${courseKey}`} />
       <ChatRail />
-      <ProgressPanel />
       <main className="main" ref={main}>
         <RouteView key={courseKey} route={route} />
       </main>
@@ -128,6 +126,9 @@ const NAV_GROUPS: NavItem[][] = [
   ]
 ]
 
+/** The top bar's capsules: the cross-course screens, then everything about the open course. */
+const NAV_BARS: NavItem[][] = [NAV_GROUPS[0], NAV_GROUPS.slice(1).flat()]
+
 function TopBar(): ReactElement {
   const app = useApp()
   const route = useStore(app.ui, (u) => u.route.name)
@@ -143,8 +144,6 @@ function TopBar(): ReactElement {
   const progress = useTopProgress(route)
   // Settings lives at the bottom of the left sidebar only
   const rail = useStore(railOpen)
-  // the progress meter and the timer live in the progress sidebar while it is expanded
-  const panel = useStore(panelOpen)
   // Count badges on the tabs: new files in the course folder, a solution being checked, reviews due.
   const badge = (name: Route['name']): ReactElement | null => {
     if (name === 'materials' && (jobRunning || pending > 0))
@@ -168,7 +167,8 @@ function TopBar(): ReactElement {
     return null
   }
 
-  // Fold the bar only as far as it has to: try the full bar, and step down while it overflows.
+  // The tabs are icons only and centred in the window; when the right-hand cluster would run into them it
+  // folds step by step (see the fit levels in glass-theme.css).
   const bar = useRef<HTMLElement>(null)
   const [fit, setFit] = useState(0)
   const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth))
@@ -177,7 +177,7 @@ function TopBar(): ReactElement {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const content = `${width}|${rail}|${panel}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
+  const content = `${width}|${rail}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
   useLayoutEffect(() => setFit(0), [content])
   useLayoutEffect(() => {
     const el = bar.current
@@ -188,7 +188,7 @@ function TopBar(): ReactElement {
     const right = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
     const kids = [...el.children]
     const items = kids.map((c) => c.getBoundingClientRect())
-    // the reserve goes before the right-hand cluster (the progress sidebar button may follow it)
+    // the reserve goes before the right-hand cluster
     const endAt = kids.findIndex((c) => c.classList.contains('topbar-end'))
     const overflows = items.some((r) => r.right > right + 1) || items.some((r, i) => i > 0 && r.left < items[i - 1].right - 1 + (i === endAt ? reserve : 0))
     if (overflows) setFit(fit + 1)
@@ -197,47 +197,42 @@ function TopBar(): ReactElement {
   return (
     <header className={`topbar fit-${fit}`} ref={bar}>
       <div className="brand">
+        {/* just the sidebar button (no brand mark) while the left sidebar is hidden */}
         {!rail && <RailToggle />}
-        <BrandMark />
-        <span className="brand-name">anamnesis</span>
       </div>
-      <div data-glass-host="" className="glass-nav-wrap">
+      {/* two glass capsules like a macOS toolbar: Today and Plan (across courses), then the open course's screens */}
+      <nav className="top-nav" aria-label="Main">
+        {NAV_BARS.map((items, i) => (
+          <div key={i} data-glass-host="" className="glass-nav-wrap">
+            <GlassLayer material="clear" swell={false} blur={8} />
+            <GlassTabs
+              aria-label={i === 0 ? 'Across courses' : 'This course'}
+              className="glass-nav !bg-transparent"
+              size="lg"
+              highlightClassName="bg-[var(--brand)] text-white"
+              value={items.find((n) => route === n.name || (n.name === 'materials' && route === 'script'))?.name ?? null}
+              onValueChange={(v) => app.go({ name: v } as Route)}
+              options={items.map((n) => ({
+                value: n.name,
+                'aria-label': n.label,
+                title: n.label,
+                icon: <Icon name={n.icon} size={16} />,
+                // icons only: the name is the tooltip and the accessible name; a count badge rides beside the icon
+                label: badge(n.name)
+              }))}
+            />
+          </div>
+        ))}
+      </nav>
+      <div data-glass-host="" className="topbar-end">
         <GlassLayer material="clear" swell={false} blur={8} />
-        <GlassTabs
-          aria-label="Main"
-          className="glass-nav !bg-transparent"
-          size="lg"
-          highlightClassName="bg-[var(--brand)] text-white"
-          value={NAV_GROUPS.flat().find((n) => route === n.name || (n.name === 'materials' && route === 'script'))?.name ?? null}
-          onValueChange={(v) => app.go({ name: v } as Route)}
-          options={NAV_GROUPS.flat().map((n) => ({
-            value: n.name,
-            'aria-label': n.label,
-            icon: <Icon name={n.icon} size={15} />,
-            label: (
-              <span className="nav-label-wrap">
-                <span className="nav-label">{n.label}</span>
-                {badge(n.name)}
-              </span>
-            )
-          }))}
-        />
+        {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
+        {progress && <ProgressMeter p={progress} />}
+        <StudyPill />
+        <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
+          {rewards.total.toLocaleString('en-US')} pts
+        </span>
       </div>
-      {/* with the progress sidebar expanded, the meter, the timer and the points live there; the cluster stays for the Continue pill */}
-      {(!panel || (sc && route !== 'session' && route !== 'home' && route !== 'course')) && (
-        <div data-glass-host="" className="topbar-end">
-          <GlassLayer material="clear" swell={false} blur={8} />
-          {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
-          {!panel && progress && <ProgressMeter p={progress} onClick={() => setPanel(true)} />}
-          {!panel && <StudyPill />}
-          {!panel && (
-            <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
-              {rewards.total.toLocaleString('en-US')} pts
-            </span>
-          )}
-        </div>
-      )}
-      {!panel && <PanelToggle />}
     </header>
   )
 }

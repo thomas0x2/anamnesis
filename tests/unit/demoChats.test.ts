@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isDemoChatId } from '../../src/renderer/src/engine/app'
+import { isDemoChatId } from '../../src/renderer/src/engine/demoChats'
 
 describe('demo sessions from the presenter branch', () => {
   it('are told apart from the learner’s own chats', () => {

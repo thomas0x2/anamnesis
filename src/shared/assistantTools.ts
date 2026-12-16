@@ -101,17 +101,30 @@ export const ASSIST_TOOLS: AgentToolDef[] = [
   {
     name: 'start_session',
     description:
-      "Start a tutor session in the open course; the session screen opens and the tutor there takes over with cards, plans, widgets and grading. mode learn: teach one concept (conceptId). practice: practise concepts (conceptIds; empty = what is due and fits). review: spaced review of what is due. chat: an open tutor chat that starts with message (the learner's question or topic, in their words). Use it when the learner wants to learn, practise or work through something in depth, or asks to start a session.",
+      "Start or continue a tutor session; the session screen opens and the tutor there takes over with cards, plans, widgets and grading. Modes: next (the plan's next step for today: a due review, the next concept to learn, or the next problem set, which opens in Exam prep), learn (teach one concept), practice (practise concepts; give concepts or a chapter, or nothing for what the learner has learned), review (spaced review of what is due), chat (an open tutor session that starts with message: the learner's question or topic, in their words), resume (go back to the session in progress, or the latest chat), reopen (an earlier chat, by chatId from list_chats). Concepts can be given by id or title. courseId starts it in another course (it is opened first). Use it whenever the learner asks to learn, practise, review, study, start, continue or go back to a session, or to work through something in depth.",
     inputSchema: {
       type: 'object',
       properties: {
-        mode: { type: 'string', enum: ['learn', 'practice', 'review', 'chat'] },
-        conceptId: nstr,
-        conceptIds: { type: ['array', 'null'], items: str },
-        message: nstr
+        mode: { type: 'string', enum: ['next', 'learn', 'practice', 'review', 'chat', 'resume', 'reopen'] },
+        concept: { ...nstr, description: 'learn: the concept (id or title)' },
+        concepts: { type: ['array', 'null'], items: str, description: 'practice: the concepts (ids or titles)' },
+        chapter: { type: ['integer', 'null'], description: 'practice: every concept of this chapter the learner has started' },
+        message: { ...nstr, description: "chat: the learner's question or topic" },
+        chatId: { ...nstr, description: 'reopen: the chat id from list_chats' },
+        courseId: { ...nstr, description: 'start it in this course (id from list_courses); default the open course' }
       },
       required: ['mode']
     }
+  },
+  {
+    name: 'study_plan',
+    description: "Today's study plan across the learner's courses: per course the exam date, minutes left today, concepts covered, problem sets, and its next steps (review, learn, solve a set). The plan's first course is the one to work on now.",
+    inputSchema: { type: 'object', properties: {}, required: [] }
+  },
+  {
+    name: 'list_chats',
+    description: "The learner's recent tutor sessions and chats across all courses (newest first): id, course, kind, title, last active. Use it to reopen one with start_session mode reopen.",
+    inputSchema: { type: 'object', properties: { query: nstr }, required: [] }
   }
 ]
 
@@ -128,7 +141,8 @@ const ASSIST_PROMPT = String.raw`You are Anamnesis, the learner's tutor inside a
 - When the learner asks you to do something (list concepts, add a concept, map a file, open a screen or course, start a session), do it with the tools right away, without asking for confirmation, then say in one sentence what you did. Ask only when the request is ambiguous (e.g. two files match).
 - add_concept: check list_concepts first so you never add a duplicate; pick the chapter and the prerequisites from the map.
 - map_file: when they name a file loosely, list_materials first if unsure which one they mean.
-- start_session and open_screen change what is on screen; the box stays available.
+- start_session and open_screen change what is on screen. Inside a session the learner talks to that session's tutor; the box is back on the other screens.
+- "Let's study", "what should I do now?" and the like: start_session mode next (if they only ask what is next, say what the plan suggests and offer to start it).
 - A message may begin with a bracket line from the app, e.g. [Open course: NumCS · screen: Course map]. It tells you where the learner is; tools act on the open course.`
 
 export function buildAssistSystemPrompt(courses: { id: string; short: string; title: string }[]): string {
@@ -188,4 +202,14 @@ export function matchFile<T>(items: T[], name: string, keys: (x: T) => (string |
   const starts = items.filter((x) => keys(x).some((k) => k?.toLowerCase().replace(/\.(pdf|ipynb)$/, '') === base))
   if (starts.length) return starts
   return items.filter((x) => keys(x).some((k) => !!k && k.toLowerCase().includes(base)))
+}
+
+/** A concept the learner or the model named by id or title: exact id, exact title or German term, then a unique part of a title. */
+export function resolveConcept(course: Pick<Course, 'concepts'>, name: string): string | null {
+  const n = name.toLowerCase().trim()
+  if (!n) return null
+  const exact = course.concepts.find((c) => c.id === name.trim() || c.id === n || c.title.toLowerCase() === n || c.de.toLowerCase() === n)
+  if (exact) return exact.id
+  const part = course.concepts.filter((c) => c.title.toLowerCase().includes(n) || c.de.toLowerCase().includes(n) || c.id.includes(n))
+  return part.length === 1 ? part[0].id : null
 }

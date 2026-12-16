@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ASSIST_TOOLS, assistContextLine, buildAssistSystemPrompt, listConcepts, matchFile } from '../../src/shared/assistantTools'
+import { ASSIST_TOOLS, assistContextLine, buildAssistSystemPrompt, listConcepts, matchFile, resolveConcept } from '../../src/shared/assistantTools'
 import { FakeAgentHost } from '../../src/shared/fakeAgent'
 import type { AgentEvent } from '../../src/shared/agentTypes'
 import { course as numcs, emptyLearner } from './helpers'
@@ -60,5 +60,26 @@ describe('assistant tools', () => {
     const text = events.filter((e): e is Extract<AgentEvent, { type: 'text' }> => e.type === 'text').map((e) => e.delta).join('')
     expect(text).toContain('- a: A')
     host.stop('a')
+  })
+})
+
+describe('starting sessions from the chat box', () => {
+  it('offers every session kind and the plan', () => {
+    const start = ASSIST_TOOLS.find((t) => t.name === 'start_session')!
+    const modes = ((start.inputSchema.properties as Record<string, { enum?: string[] }>).mode.enum ?? []).slice().sort()
+    expect(modes).toEqual(['chat', 'learn', 'next', 'practice', 'reopen', 'resume', 'review'])
+    expect(ASSIST_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['study_plan', 'list_chats']))
+  })
+
+  it('finds a concept by id, title, German term or a unique part of the title', () => {
+    const c = numcs.concepts.find((x) => x.de && x.de !== x.title)!
+    expect(resolveConcept(numcs, c.id)).toBe(c.id)
+    expect(resolveConcept(numcs, c.title.toUpperCase())).toBe(c.id)
+    expect(resolveConcept(numcs, c.de)).toBe(c.id)
+    expect(resolveConcept(numcs, 'definitely not a concept')).toBeNull()
+    expect(resolveConcept(numcs, '')).toBeNull()
+    // a part that several titles share is not enough
+    const word = 'interpolation'
+    if (numcs.concepts.filter((x) => x.title.toLowerCase().includes(word)).length > 1) expect(resolveConcept(numcs, word)).toBeNull()
   })
 })

@@ -1,7 +1,10 @@
 // The app-wide assistant behind the chat box at the bottom of every screen: the tutor as an agent with app tools
 // (look-ups, add a concept, map a file, switch course, open a screen, start a tutor session) instead of the card
 // tools. One conversation for the whole app, kept until the learner starts a new one; it resumes after a restart.
-import { ASSIST_SCREENS, ASSIST_TOOLS, assistContextLine, buildAssistSystemPrompt, listConcepts, matchFile } from '@shared/assistantTools'
+import { ASSIST_SCREENS, ASSIST_TOOLS, assistContextLine, buildAssistSystemPrompt, listConcepts, matchFile, resolveConcept } from '@shared/assistantTools'
+import { getConcept } from '@shared/mastery'
+import { firstCourse, studyPlan, type PlanStep, type StudyPlan } from '@shared/scheduler'
+import { normalizeBreakSettings } from '@shared/studyTime'
 import type { AgentEvent, AgentToolResult } from '@shared/agentTypes'
 import { dueConcepts } from '@shared/selection'
 import type { FolderFile, Material } from '@shared/types'
@@ -276,6 +279,15 @@ export class AssistantController {
       }
       case 'start_session':
         return this.startSession(args)
+      case 'study_plan':
+        return { text: describePlan(await this.plan(), app.courseId) }
+      case 'list_chats': {
+        const q = typeof args.query === 'string' ? args.query.toLowerCase().trim() : ''
+        const short = new Map(app.courses.get().map((c) => [c.id, c.short]))
+        const list = app.recentChats.get().filter((c) => !q || c.title.toLowerCase().includes(q))
+        if (!list.length) return { text: q ? `No chat matches "${q}".` : 'No tutor sessions yet.' }
+        return { text: list.slice(0, 30).map((c) => `- ${c.id} · ${short.get(c.courseId) ?? c.courseId} · ${c.mode === 'open' ? 'chat' : c.mode} · "${c.title}" · ${c.updatedAt.slice(0, 16).replace('T', ' ')}`).join('\n') }
+      }
       default:
         return { text: `Unknown tool ${name}`, isError: true }
     }
@@ -311,36 +323,105 @@ export class AssistantController {
     return { text: `Mapping ${m.fileName || m.title} again from scratch.` }
   }
 
+  /** Today's plan, computed like the Plan screen does. */
+  private async plan(): Promise<StudyPlan> {
+    const app = this.app
+    const [snaps, log] = await Promise.all([app.planSnapshots(), app.readStudyLog()])
+    const block = app.study.log.get().block
+    const merged = block && log && typeof log === 'object' ? { ...log, block } : log
+    const st = app.settings.get()
+    return studyPlan(snaps, new Date(), merged, { blockMin: normalizeBreakSettings(st.breaks).blockMin, skipOptional: st.learning.skipOptional !== false })
+  }
+
   private async startSession(args: Record<string, unknown>): Promise<AgentToolResult> {
     const app = this.app
     const mode = String(args.mode ?? '')
-    const before = app.session.get()?.view.get().session.id ?? null
+    const want = typeof args.courseId === 'string' && args.courseId.trim() ? args.courseId.trim() : null
+    if (want) {
+      const c = app.courses.get().find((x) => x.id === want || x.short.toLowerCase() === want.toLowerCase())
+      if (!c) return { text: `No course "${want}". Use list_courses.`, isError: true }
+      if (c.id !== app.courseId) await app.switchCourse(c.id)
+    }
+    const sessionId = (): string | null => app.session.get()?.view.get().session.id ?? null
+    const before = sessionId()
     const started = (): boolean => {
-      const now = app.session.get()?.view.get().session.id ?? null
+      const now = sessionId()
       return !!now && now !== before
     }
-    if (mode === 'learn') {
-      const id = String(args.conceptId ?? '')
-      if (!app.graph.get(id)) return { text: `No concept "${id}" in ${app.course.short}. Find the id with list_concepts.`, isError: true }
-      await app.startLearn(id)
-      return { text: started() ? `Started a learning session on ${app.graph.title(id)}; the session screen is open.` : 'The session did not start.' }
+    const where = (): string => app.course.short
+
+    switch (mode) {
+      case 'next': {
+        const plan = await this.plan()
+        const pick = (want ? plan.courses.find((c) => c.id === app.courseId) : null) ?? firstCourse(plan) ?? plan.courses.find((c) => c.steps.some((s) => s.kind !== 'date')) ?? null
+        const step: PlanStep | undefined = pick?.steps.find((s) => s.kind !== 'date')
+        if (!pick || !step) {
+          // no plan step (no exam dates yet): fall back to what the course page offers first
+          const due = dueConcepts(app.state.get().learner, new Date()).filter((id) => app.graph.get(id))
+          if (due.length) return this.startSession({ mode: 'review' })
+          return { text: `The plan has no next step${pick ? ` for ${pick.short}` : ''} (exam dates set on Exam prep make one). Ask what they want to learn, or start learn on a concept.` }
+        }
+        if (pick.id !== app.courseId) await app.switchCourse(pick.id)
+        if (step.kind === 'review') return this.startSession({ mode: 'review' })
+        if (step.kind === 'learn' && step.conceptId) return this.startSession({ mode: 'learn', concept: step.conceptId })
+        if (step.kind === 'solve' && step.materialId) {
+          app.go({ name: 'exam', materialId: step.materialId })
+          return { text: `The plan's next step in ${pick.short} is to solve a problem set: ${step.title}. It is open in Exam prep (no tutor session for that; they solve it there).` }
+        }
+        return { text: `The plan's next step: ${step.title}. ${step.why}` }
+      }
+      case 'learn': {
+        const name = String(args.concept ?? args.conceptId ?? '')
+        const id = resolveConcept(app.course, name)
+        if (!id) return { text: `No single concept "${name}" in ${where()}. Find it with list_concepts and pass its id.`, isError: true }
+        await app.startLearn(id)
+        return { text: started() ? `Started a learning session on ${app.graph.title(id)} in ${where()}; the session screen is open.` : 'The session did not start.' }
+      }
+      case 'practice': {
+        const names = Array.isArray(args.concepts) ? args.concepts.map(String) : Array.isArray(args.conceptIds) ? args.conceptIds.map(String) : []
+        const ids = names.map((n) => resolveConcept(app.course, n)).filter((x): x is string => !!x)
+        const unknown = names.filter((n) => !resolveConcept(app.course, n))
+        const ch = args.chapter === null || args.chapter === undefined ? NaN : Number(args.chapter)
+        if (Number.isFinite(ch)) {
+          const learner = app.state.get().learner
+          ids.push(...app.course.concepts.filter((c) => c.chapter === ch && getConcept(learner, c.id).evidence.length > 0).map((c) => c.id))
+          if (!ids.length) return { text: `Nothing started in chapter ${ch} of ${where()} yet: learn a concept there first.` }
+        }
+        const scope = [...new Set(ids)]
+        await app.startPractice(scope)
+        if (!started()) return { text: 'Nothing to practise yet: the learner has to learn a concept first.' }
+        return { text: `Started a practice session${scope.length ? ` on ${scope.map((id) => app.graph.title(id)).join(', ')}` : ''} in ${where()}.${unknown.length ? ` Not found, left out: ${unknown.join(', ')}.` : ''}` }
+      }
+      case 'review':
+        await app.startReview()
+        return started() ? { text: `Started the spaced review in ${where()}.` } : { text: `Nothing is due for review in ${where()} right now.` }
+      case 'chat': {
+        const message = typeof args.message === 'string' && args.message.trim() ? args.message.trim() : null
+        if (!message) return { text: 'chat needs the message to start with.', isError: true }
+        await app.startChat('open', null, [], message)
+        return { text: `Started a tutor session in ${where()} with that message; the session screen is open.` }
+      }
+      case 'resume': {
+        const sc = app.session.get()
+        if (sc && sc.view.get().session.phase !== 'done') {
+          app.go({ name: 'session' })
+          return { text: 'Back in the session in progress.' }
+        }
+        const last = app.chats.get()[0]
+        if (!last) return { text: `No earlier session in ${where()} to go back to.` }
+        await app.openChat(last.id)
+        return { text: `Reopened "${last.title}".` }
+      }
+      case 'reopen': {
+        const id = String(args.chatId ?? '')
+        const c = app.recentChats.get().find((x) => x.id === id)
+        if (!c) return { text: `No chat "${id}". Use list_chats.`, isError: true }
+        await app.openRecentChat(c.courseId, c.id)
+        return { text: `Reopened "${c.title}".` }
+      }
+      default:
+        return { text: `Unknown mode "${mode}".`, isError: true }
     }
-    if (mode === 'practice') {
-      const ids = (Array.isArray(args.conceptIds) ? args.conceptIds.map(String) : []).filter((id) => app.graph.get(id))
-      await app.startPractice(ids)
-      return started() ? { text: `Started a practice session${ids.length ? ` on ${ids.map((id) => app.graph.title(id)).join(', ')}` : ''}.` } : { text: 'Nothing to practise yet: the learner has to learn a concept first.' }
-    }
-    if (mode === 'review') {
-      await app.startReview()
-      return started() ? { text: 'Started the spaced review.' } : { text: 'Nothing is due for review right now.' }
-    }
-    if (mode === 'chat') {
-      const message = typeof args.message === 'string' && args.message.trim() ? args.message.trim() : null
-      if (!message) return { text: 'chat needs the message to start with.', isError: true }
-      await app.startChat('open', null, [], message)
-      return { text: 'Started a tutor chat with that message; the session screen is open.' }
-    }
-    return { text: `Unknown mode "${mode}".`, isError: true }
   }
 }
 
@@ -357,4 +438,18 @@ function materialStatus(m: Material): string {
     default:
       return m.status
   }
+}
+
+/** study_plan: today across the courses, the first course first. */
+export function describePlan(plan: StudyPlan, openId: string): string {
+  const first = firstCourse(plan)
+  const out = [`Today: ${Math.round(plan.todayLeft)} of ${Math.round(plan.perDay)} min left across courses (studied ${Math.round(plan.studiedToday)} min).${first ? ` Work on ${first.short} now.` : ''}`]
+  for (const c of plan.courses) {
+    out.push(
+      '',
+      `${c.short}${c.id === openId ? ' (open)' : ''}: ${c.examDate ? `exam ${c.examDate.slice(0, 10)} (${c.daysLeft} days)` : 'no exam date'} · ${Math.round(c.todayLeft)} min left today · concepts ${c.concepts.covered}/${c.concepts.total} covered · sets ${c.sets.done}/${c.sets.total} done (${c.sets.ready} ready) · ${c.due} due for review`
+    )
+    for (const st of c.steps.slice(0, 4)) out.push(`  - ${st.kind}: ${st.title}${st.minutes ? ` (~${Math.round(st.minutes)} min)` : ''}. ${st.why}`)
+  }
+  return out.join('\n')
 }

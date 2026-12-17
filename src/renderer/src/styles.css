@@ -6206,6 +6206,43 @@ svg.pace {
   border-style: dashed;
 }
 
+/* the break pie: the wedge is the time studied since the last break (on a break: of the break) */
+.bp {
+  flex: none;
+  display: block;
+}
+.bp-rim {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.32);
+  stroke-width: 1.5;
+}
+.bp-wedge {
+  fill: #5b9bff;
+  transition: fill 0.3s ease;
+}
+.study-pill .sp-num {
+  font-variant-numeric: tabular-nums;
+}
+.study-timer.paused .bp-wedge {
+  fill: var(--faint);
+}
+.study-timer.paused .bp-rim {
+  stroke: var(--line-2);
+  stroke-dasharray: 2 2;
+}
+.study-timer.due .bp-wedge {
+  fill: #8db9ff;
+  animation: bp-due 2.4s ease-in-out infinite;
+}
+.study-timer.on-break .bp-wedge {
+  fill: var(--good);
+}
+@keyframes bp-due {
+  50% {
+    opacity: 0.55;
+  }
+}
+
 /* ------------------------------------------------------------ progress meter (top bar)
    A hairline track with ticks at the milestones, an ink fill and the blue point where the learner is.
    A gain floats up for a moment; a milestone sends a ring and a few sparks out of the point. */
@@ -6236,38 +6273,35 @@ svg.pace {
 }
 .pm-track {
   position: relative;
-  width: 84px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--surface-3);
-}
-.pm-tick {
-  position: absolute;
-  top: -2px;
-  width: 1px;
-  height: 7px;
-  background: var(--line-2);
-  transform: translateX(-0.5px);
-}
-.pm-tick.past {
-  background: transparent;
+  width: 92px;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 .pm-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 2px;
-  background: var(--text-2);
+  border-radius: 999px 0 0 999px;
+  background: linear-gradient(90deg, #2f7bf0, #5b9bff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* where the learner is: a bright edge that splits done from still to go */
 .pm-point {
   position: absolute;
   top: 50%;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--brand);
+  width: 0;
+  height: 0;
   transform: translate(-50%, -50%);
   transition: left 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pm-track.split .pm-point {
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(91, 155, 255, 0.6);
 }
 .pm-pct {
   position: relative;
@@ -6307,7 +6341,7 @@ svg.pace {
   animation: pm-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.4);
 }
 .progress-meter.party .pm-fill {
-  background: linear-gradient(90deg, var(--text-2) 0%, var(--text-2) 40%, #fff 50%, var(--text-2) 60%, var(--text-2) 100%);
+  background: linear-gradient(90deg, #2f7bf0 0%, #5b9bff 40%, #fff 50%, #5b9bff 60%, #2f7bf0 100%);
   background-size: 250% 100%;
   animation: pm-sweep 1.3s ease-in-out 2;
 }
@@ -6322,7 +6356,11 @@ svg.pace {
 .pm-burst::before {
   content: '';
   position: absolute;
-  inset: -1px;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
   border: 1px solid var(--brand);
   border-radius: 50%;
   animation: pm-ring 1.1s ease-out forwards;
@@ -6390,8 +6428,9 @@ svg.pace {
     transform: scale(1);
   }
 }
-.progress-meter.full .pm-point {
-  background: var(--m-mastered);
+.progress-meter.full .pm-fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2f7bf0, var(--m-mastered));
 }
 /* when the top bar is tight: a shorter track, then no course name */
 .topbar[class*='fit-']:not(.fit-0) .progress-meter {
@@ -6399,14 +6438,14 @@ svg.pace {
   padding: 0 9px;
 }
 .topbar[class*='fit-']:not(.fit-0) .pm-track {
-  width: 52px;
+  width: 64px;
 }
 .topbar.fit-3 .progress-meter .pm-label,
 .topbar.fit-4 .progress-meter .pm-label {
   display: none;
 }
 .topbar.fit-4 .pm-track {
-  width: 36px;
+  width: 40px;
 }
 
 /* the block on one course that is running now (Plan page) */

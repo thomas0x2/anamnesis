@@ -1,18 +1,7 @@
 import { GlassLayer } from '../liquid-glass/glass-layer'
 // Study time and breaks in the UI: the clock in the top bar, the break dialog and the break screen,
 // the tutor's break card in the session stream, the app's own nudge, and the study time panel in Stats.
-import {
-  BREAK_AVOID,
-  BREAK_IDEAS,
-  breaksToday,
-  IDLE_GRACE_MIN,
-  daySeries,
-  fmtStudy,
-  fmtStudyShort,
-  totalsSince,
-  type BreakRec,
-  type StudyLog
-} from '@shared/studyTime'
+import { BREAK_AVOID, BREAK_IDEAS, breaksToday, IDLE_GRACE_MIN, daySeries, fmtStudy, fmtStudyShort, totalsSince, type BreakRec, type StudyLog } from '@shared/studyTime'
 import { dayKey } from '@shared/util'
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useApp } from '../engine/app'
@@ -35,6 +24,23 @@ function useStudy(): { log: StudyLog; now: Date } {
 const mins = (m: number): string => `${Math.max(0, Math.round(m))} min`
 
 // ------------------------------------------------------------ top bar
+/** A pie in a circle: the filled wedge is `f` (0 to 1) of the way round, from twelve o'clock. */
+export function BreakPie({ f, size = 22 }: { f: number; size?: number }): ReactElement {
+  const c = size / 2
+  const r = c - 2.5
+  const a = Math.max(0, Math.min(1, f)) * 2 * Math.PI
+  const x = c + r * Math.sin(a)
+  const y = c - r * Math.cos(a)
+  return (
+    <svg className="bp" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle className="bp-rim" cx={c} cy={c} r={c - 0.75} />
+      {f >= 0.999 ? <circle className="bp-wedge" cx={c} cy={c} r={r} /> : f > 0.003 ? <path className="bp-wedge" d={`M ${c} ${c} L ${c} ${c - r} A ${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x} ${y} Z`} /> : null}
+    </svg>
+  )
+}
+
+/** The clock in the top bar: a pie of the time studied since the last break against the time until the
+ *  next one (during a break, of the break), the minutes left beside it, then Start / Pause. */
 export function StudyPill(): ReactElement | null {
   const app = useApp()
   const { log, now } = useStudy()
@@ -43,18 +49,36 @@ export function StudyPill(): ReactElement | null {
   const today = totalsSince(log, now, 1).sec
   if (st.current) {
     const left = st.leftMin ?? 0
+    const done = 1 - left / Math.max(1, st.current.plannedMin)
     return (
-      <button className="study-pill on-break" onClick={() => app.study.openOffer()} title="On a break">
-        <Icon name="clock" size={13} /> {left > 0 ? `break · ${mins(left)} left` : 'break over'}
-      </button>
+      <span className="study-timer on-break">
+        <button
+          className="study-pill on-break"
+          onClick={() => app.study.openOffer()}
+          title={left > 0 ? `On a ${st.current.plannedMin}-minute break: ${mins(left)} left` : 'The break is over'}
+          aria-label={left > 0 ? `On a break, ${mins(left)} left` : 'Break over'}
+        >
+          <BreakPie f={done} />
+          <span className="sp-num">{left > 0 ? mins(left) : 'back'}</span>
+        </button>
+      </span>
     )
   }
-  const due = st.due && !st.snoozed
+  const due = st.enabled && st.due && !st.snoozed
   const mode = log.clock.mode
   const set = app.study.settings
   const idle = mode === 'paused' ? auto : null
   const at = (ms: number): string => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const leftMin = Math.max(0, st.dueInMin)
+  // the share of this stretch of work already done: studied since the last break over that plus what is left
+  const spent = st.enabled ? (st.due ? 1 : st.workMin / Math.max(1, st.workMin + leftMin)) : 0
+  const label = !st.enabled ? fmtStudyShort(today) : st.due ? 'break' : mins(Math.max(1, Math.ceil(leftMin)))
   const tip = [
+    st.enabled
+      ? st.due
+        ? `${fmtStudy(st.workMin * 60)} since your last break: a ${st.minutes}-minute break is due`
+        : `${fmtStudy(st.workMin * 60)} since your last break, about ${mins(leftMin)} until the next one (${st.minutes} min)`
+      : 'Break suggestions are off (Settings → Learning)',
     `Studied today: ${fmtStudy(today)}`,
     mode === 'running'
       ? `Running: every minute counts for the open course until you press Pause${set.idlePauseMin ? ` or nothing happens for ${set.idlePauseMin} minutes` : ''}`
@@ -62,21 +86,31 @@ export function StudyPill(): ReactElement | null {
         ? `Paused by itself: nothing happened from ${at(idle.at)} for ${idle.idleMin} minutes (only the first ${IDLE_GRACE_MIN} of them counted)`
         : 'Paused: nothing counts until you press Start',
     ...(mode === 'paused' && set.autoStart ? ['Starts again when you talk to the tutor'] : []),
-    st.enabled ? `${fmtStudy(st.workMin * 60)} since your last break${st.due ? '' : `; next break in about ${mins(st.dueInMin)}`}` : 'Break suggestions are off (Settings → Learning)',
     'Click to take a break now'
   ].join('\n')
   return (
-    <span className={`study-timer ${mode}`}>
-      <button className={`study-pill ${due ? 'due' : ''}`} onClick={() => app.study.openOffer()} title={tip} aria-label={`Study time today ${fmtStudy(today)}${mode === 'paused' ? ', paused' : mode === 'running' ? ', timer running' : ''}${due ? ', a break is due' : ''}`}>
-        <Icon name="clock" size={13} /> {fmtStudyShort(today)}
-        {mode === 'paused' ? <span className="study-due">{idle ? 'idle' : 'paused'}</span> : due ? <span className="study-due">break</span> : null}
+    <span className={`study-timer ${mode} ${due ? 'due' : ''}`}>
+      <button
+        className={`study-pill ${due ? 'due' : ''}`}
+        onClick={() => app.study.openOffer()}
+        title={tip}
+        aria-label={`${st.enabled ? (st.due ? 'A break is due' : `${mins(leftMin)} until the next break`) : `Study time today ${fmtStudy(today)}`}${mode === 'paused' ? ', timer paused' : mode === 'running' ? ', timer running' : ''}`}
+      >
+        <BreakPie f={spent} />
+        <span className="sp-num">{label}</span>
+        {mode === 'paused' && <span className="study-due">{idle ? 'idle' : 'paused'}</span>}
       </button>
       {mode === 'running' ? (
         <button className="study-toggle on" onClick={() => app.study.pauseTimer()} title="Pause: stop counting until you press Start" aria-label="Pause the study timer">
           <Icon name="pause" size={12} />
         </button>
       ) : (
-        <button className="study-toggle" onClick={() => app.study.startTimer()} title={`Start: count every minute for the open course until you press Pause, in the app or away from it (Code Expert, notebooks, paper, lectures)${set.idlePauseMin ? `. Pauses by itself after ${set.idlePauseMin} minutes without any keyboard or mouse activity` : ''}`} aria-label="Start the study timer">
+        <button
+          className="study-toggle"
+          onClick={() => app.study.startTimer()}
+          title={`Start: count every minute for the open course until you press Pause, in the app or away from it (Code Expert, notebooks, paper, lectures)${set.idlePauseMin ? `. Pauses by itself after ${set.idlePauseMin} minutes without any keyboard or mouse activity` : ''}`}
+          aria-label="Start the study timer"
+        >
           <Icon name="play" size={12} />
         </button>
       )}
@@ -119,7 +153,9 @@ function BreakDialog({ offer }: { offer: BreakOffer }): ReactElement {
     <Modal onClose={close} width={480} label="Take a break">
       <div className="break-dialog">
         <div className="eyebrow">{st.due ? 'break due' : 'break'}</div>
-        <h2>{minutes}-minute {offer.kind === 'long' ? 'long ' : ''}break</h2>
+        <h2>
+          {minutes}-minute {offer.kind === 'long' ? 'long ' : ''}break
+        </h2>
         <p className="muted">{offer.reason}</p>
         <div className="break-facts small">
           <span>today {fmtStudy(today)}</span>
@@ -187,8 +223,20 @@ export function BreakSuggestCard({ it }: { it: ToolItem }): ReactElement {
   const app = useApp()
   const { log } = useStudy()
   const a = (it.args ?? {}) as { minutes?: number; kind?: 'short' | 'long'; reason?: string; idea?: string | null }
-  if (it.status === 'streaming') return <div className="tool-line busy"><Icon name="clock" size={14} /><span>Suggesting a break</span></div>
-  if (it.status === 'error') return <div className="tool-line"><Icon name="clock" size={14} /><span>Break suggestions are off</span></div>
+  if (it.status === 'streaming')
+    return (
+      <div className="tool-line busy">
+        <Icon name="clock" size={14} />
+        <span>Suggesting a break</span>
+      </div>
+    )
+  if (it.status === 'error')
+    return (
+      <div className="tool-line">
+        <Icon name="clock" size={14} />
+        <span>Break suggestions are off</span>
+      </div>
+    )
   const minutes = Number(a.minutes) || app.study.settings.shortMin
   const idea = BREAK_IDEAS.find((x) => x.id === a.idea) ?? null
   // what became of it: a break that started after the card, while the card is the latest suggestion
@@ -325,7 +373,13 @@ export function StudyTimePanel(): ReactElement {
           data={days.map((d) => ({
             label: d.key === dayKey(now) ? 'today' : `${weekday(d.date).slice(0, 2)} ${d.date.getDate()}`,
             value: d.sec / 60,
-            tip: `${weekday(d.date)} ${d.date.getDate()}.${d.date.getMonth() + 1}.: ${fmtStudy(d.sec)}${Object.keys(d.byCourse).length > 1 ? ` (${Object.entries(d.byCourse).map(([c, s]) => `${name(c)} ${fmtStudyShort(s)}`).join(', ')})` : ''}`
+            tip: `${weekday(d.date)} ${d.date.getDate()}.${d.date.getMonth() + 1}.: ${fmtStudy(d.sec)}${
+              Object.keys(d.byCourse).length > 1
+                ? ` (${Object.entries(d.byCourse)
+                    .map(([c, s]) => `${name(c)} ${fmtStudyShort(s)}`)
+                    .join(', ')})`
+                : ''
+            }`
           }))}
         />
       )}

@@ -137,11 +137,9 @@ function TopBar(): ReactElement {
   const app = useApp()
   const route = useStore(app.ui, (u) => u.route.name)
   const learner = useStore(app.state, (s) => s.learner)
-  const rewards = useStore(app.state, (s) => s.rewards)
   const sc = useStore(app.session, (s) => s)
   const now = useNow()
   const due = useMemo(() => dueConcepts(learner, now).filter((id) => app.graph.get(id)).length, [app, learner, now])
-  const week = useMemo(() => rewards.events.filter((e) => now.getTime() - Date.parse(e.at) < 7 * 86_400_000).reduce((s, e) => s + e.points, 0), [rewards, now])
   const jobRunning = useStore(app.job, (j) => !!j)
   const pending = useStore(app.pending, (p) => p.length)
   const checking = useStore(app.exam, (e) => e.submissions.filter((x) => x.status === 'grading').length)
@@ -181,7 +179,7 @@ function TopBar(): ReactElement {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const content = `${width}|${rail}|${route}|${!!sc}|${rewards.total}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
+  const content = `${width}|${rail}|${route}|${!!sc}|${due}|${pending}|${jobRunning}|${checking}|${progress?.label}|${progress?.pct}`
   useLayoutEffect(() => setFit(0), [content])
   useLayoutEffect(() => {
     const el = bar.current
@@ -233,9 +231,6 @@ function TopBar(): ReactElement {
         {sc && route !== 'session' && route !== 'home' && route !== 'course' && <ResumeCard sc={sc} />}
         {progress && <ProgressMeter p={progress} />}
         <StudyPill />
-        <span className="points" title={`Points come from retrieving and understanding, not from time spent${week > 0 ? ` · +${week} this week` : ''}`}>
-          {rewards.total.toLocaleString('en-US')} pts
-        </span>
       </div>
     </header>
   )
@@ -245,7 +240,7 @@ function ResumeCard({ sc }: { sc: SessionController }): ReactElement {
   const app = useApp()
   const s = useStore(sc.view, (v) => v.session)
   const title = s.type === 'learn' ? app.graph.title(s.goalConceptId ?? '') : s.type === 'review' ? 'Review' : 'Practice'
-  const phase = s.type === 'learn' ? ({ probe: 'Probe', plan: 'Plan', teach: 'Teach', wrap: 'Wrap up' } as Record<string, string>)[s.phase] ?? '' : `${itemsReached(s.steps, s.queue)} of ${s.itemsGoal}`
+  const phase = s.type === 'learn' ? (({ probe: 'Probe', plan: 'Plan', teach: 'Teach', wrap: 'Wrap up' } as Record<string, string>)[s.phase] ?? '') : `${itemsReached(s.steps, s.queue)} of ${s.itemsGoal}`
   return (
     <button className="resume-pill" onClick={() => app.go({ name: 'session' })} aria-label="Continue session" title={`Continue: ${title}${phase ? ` · ${phase}` : ''}`}>
       <Icon name="play" size={13} />

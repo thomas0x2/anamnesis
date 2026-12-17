@@ -3,7 +3,7 @@ import { GlassLayer } from '../liquid-glass/glass-layer'
 // the tutor's break card in the session stream, the app's own nudge, and the study time panel in Stats.
 import { BREAK_AVOID, BREAK_IDEAS, breaksToday, IDLE_GRACE_MIN, daySeries, fmtStudy, fmtStudyShort, totalsSince, type BreakRec, type StudyLog } from '@shared/studyTime'
 import { dayKey } from '@shared/util'
-import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactElement } from 'react'
 import { useApp } from '../engine/app'
 import type { ToolItem } from '../engine/chat'
 import type { BreakOffer } from '../engine/studyClock'
@@ -24,23 +24,39 @@ function useStudy(): { log: StudyLog; now: Date } {
 const mins = (m: number): string => `${Math.max(0, Math.round(m))} min`
 
 // ------------------------------------------------------------ top bar
-/** A pie in a circle: the filled wedge is `f` (0 to 1) of the way round, from twelve o'clock. */
+/** A pie cut from the same template as the progress pill: the same track, the same blue fill, and the same
+ *  white edge where done meets still to go. The wedge is `f` (0 to 1) of the way round, from twelve o'clock. */
 export function BreakPie({ f, size = 22 }: { f: number; size?: number }): ReactElement {
+  const id = useId()
   const c = size / 2
-  const r = c - 2.5
-  const a = Math.max(0, Math.min(1, f)) * 2 * Math.PI
+  const r = c
+  const k = Math.max(0, Math.min(1, f))
+  const a = k * 2 * Math.PI
   const x = c + r * Math.sin(a)
   const y = c - r * Math.cos(a)
+  const split = k > 0.003 && k < 0.997
   return (
     <svg className="bp" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle className="bp-rim" cx={c} cy={c} r={c - 0.75} />
-      {f >= 0.999 ? <circle className="bp-wedge" cx={c} cy={c} r={r} /> : f > 0.003 ? <path className="bp-wedge" d={`M ${c} ${c} L ${c} ${c - r} A ${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x} ${y} Z`} /> : null}
+      <defs>
+        <linearGradient id={`bp${id}`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#2f7bf0" />
+          <stop offset="1" stopColor="#5b9bff" />
+        </linearGradient>
+      </defs>
+      <circle className="bp-track" cx={c} cy={c} r={c - 0.5} />
+      {k >= 0.997 ? (
+        <circle className="bp-wedge" cx={c} cy={c} r={r} fill={`url(#bp${id})`} />
+      ) : k > 0.003 ? (
+        <path className="bp-wedge" fill={`url(#bp${id})`} d={`M ${c} ${c} L ${c} 0 A ${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x} ${y} Z`} />
+      ) : null}
+      {/* the edge stops short of the centre, which holds the Start / Pause glyph */}
+      {split && <line className="bp-edge" x1={c + 0.5 * r * Math.sin(a)} y1={c - 0.5 * r * Math.cos(a)} x2={x} y2={y} />}
     </svg>
   )
 }
 
 /** The clock in the top bar: a pie of the time studied since the last break against the time until the
- *  next one (during a break, of the break), the minutes left beside it, then Start / Pause. */
+ *  next one (during a break, of the break) that doubles as Start / Pause, then the minutes left. */
 export function StudyPill(): ReactElement | null {
   const app = useApp()
   const { log, now } = useStudy()
@@ -88,32 +104,30 @@ export function StudyPill(): ReactElement | null {
     ...(mode === 'paused' && set.autoStart ? ['Starts again when you talk to the tutor'] : []),
     'Click to take a break now'
   ].join('\n')
+  const startTip = `Start: count every minute for the open course until you press Pause, in the app or away from it (Code Expert, notebooks, paper, lectures)${set.idlePauseMin ? `. Pauses by itself after ${set.idlePauseMin} minutes without any keyboard or mouse activity` : ''}`
   return (
     <span className={`study-timer ${mode} ${due ? 'due' : ''}`}>
+      {/* the pie is the Start / Pause button: its wedge is the time since the last break, the glyph what a click does */}
+      <button
+        className={`study-toggle pie ${mode === 'running' ? 'on' : ''}`}
+        onClick={() => (mode === 'running' ? app.study.pauseTimer() : app.study.startTimer())}
+        title={mode === 'running' ? `Pause: stop counting until you press Start\n\n${tip}` : `${startTip}\n\n${tip}`}
+        aria-label={mode === 'running' ? 'Pause the study timer' : 'Start the study timer'}
+      >
+        <BreakPie f={spent} size={28} />
+        <span className="bp-glyph">
+          <Icon name={mode === 'running' ? 'pause' : 'play'} size={11} />
+        </span>
+      </button>
       <button
         className={`study-pill ${due ? 'due' : ''}`}
         onClick={() => app.study.openOffer()}
         title={tip}
         aria-label={`${st.enabled ? (st.due ? 'A break is due' : `${mins(leftMin)} until the next break`) : `Study time today ${fmtStudy(today)}`}${mode === 'paused' ? ', timer paused' : mode === 'running' ? ', timer running' : ''}`}
       >
-        <BreakPie f={spent} />
         <span className="sp-num">{label}</span>
         {mode === 'paused' && <span className="study-due">{idle ? 'idle' : 'paused'}</span>}
       </button>
-      {mode === 'running' ? (
-        <button className="study-toggle on" onClick={() => app.study.pauseTimer()} title="Pause: stop counting until you press Start" aria-label="Pause the study timer">
-          <Icon name="pause" size={12} />
-        </button>
-      ) : (
-        <button
-          className="study-toggle"
-          onClick={() => app.study.startTimer()}
-          title={`Start: count every minute for the open course until you press Pause, in the app or away from it (Code Expert, notebooks, paper, lectures)${set.idlePauseMin ? `. Pauses by itself after ${set.idlePauseMin} minutes without any keyboard or mouse activity` : ''}`}
-          aria-label="Start the study timer"
-        >
-          <Icon name="play" size={12} />
-        </button>
-      )}
     </span>
   )
 }

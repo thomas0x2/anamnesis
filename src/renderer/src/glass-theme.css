@@ -177,7 +177,7 @@ body {
   color: #fff;
 }
 /* Fold levels (TopBar measures and steps down while the bar overflows): the tabs are icons already, so the
-   right-hand cluster gives way: 1 drops the points, 2 the timer's state word, 3 shortens the meter track and
+   right-hand cluster gives way: 1 changes nothing (the points left the bar), 2 the timer's state word, 3 shortens the meter track and
    4 drops it (styles.css). */
 .topbar.fit-2 .study-timer .study-pill .study-due,
 .topbar.fit-3 .study-timer .study-pill .study-due {

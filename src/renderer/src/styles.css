@@ -6206,32 +6206,56 @@ svg.pace {
   border-style: dashed;
 }
 
-/* the break pie: the wedge is the time studied since the last break (on a break: of the break) */
+/* the break pie: cut from the progress pill's template (same track, same blue fill, same white split edge).
+   The wedge is the time studied since the last break (on a break: of the break). */
 .bp {
   flex: none;
   display: block;
+  overflow: visible;
 }
-.bp-rim {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.32);
-  stroke-width: 1.5;
+.bp-track {
+  fill: rgba(255, 255, 255, 0.1);
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 1;
 }
 .bp-wedge {
-  fill: #5b9bff;
-  transition: fill 0.3s ease;
+  transition: opacity 0.3s ease;
+}
+.bp-edge {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(91, 155, 255, 0.6));
+}
+/* the pie is the Start / Pause button; the glyph sits on top */
+.study-toggle.pie {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  padding: 0;
+}
+.study-toggle.pie .bp-glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
+}
+.study-toggle.pie:hover .bp-track {
+  fill: rgba(255, 255, 255, 0.16);
 }
 .study-pill .sp-num {
   font-variant-numeric: tabular-nums;
 }
 .study-timer.paused .bp-wedge {
-  fill: var(--faint);
+  opacity: 0.35;
 }
-.study-timer.paused .bp-rim {
-  stroke: var(--line-2);
-  stroke-dasharray: 2 2;
+.study-timer.paused .study-toggle.pie .bp-glyph {
+  color: var(--text-2);
 }
 .study-timer.due .bp-wedge {
-  fill: #8db9ff;
   animation: bp-due 2.4s ease-in-out infinite;
 }
 .study-timer.on-break .bp-wedge {
@@ -6301,7 +6325,7 @@ svg.pace {
   height: 18px;
   border-radius: 1px;
   background: #fff;
-  box-shadow: 0 0 6px rgba(91, 155, 255, 0.6);
+  box-shadow: 0 0 3px rgba(91, 155, 255, 0.6);
 }
 .pm-pct {
   position: relative;

@@ -1,8 +1,8 @@
 // The progress meter in the top bar: how much of the open course is done (on Today and Plan, all
-// courses together), as a hairline track with a blue point where the learner is. It moves as
+// courses together), as a pill filled up to where the learner is. It moves as
 // soon as an answer, a checked solution or a logged set changes the course, shows the gain for a
 // moment, and celebrates the milestones in src/shared/progress.ts once each.
-import { courseProgress, milestoneLine, newMilestone, overallProgress, percent, milestoneAt, MILESTONES, type Progress } from '@shared/progress'
+import { courseProgress, milestoneLine, newMilestone, overallProgress, percent, milestoneAt, type Progress } from '@shared/progress'
 import type { CourseSnapshot } from '@shared/scheduler'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useApp, type AppController } from '../engine/app'
@@ -147,10 +147,8 @@ export function ProgressMeter({ p }: { p: TopProgress }): ReactElement {
     >
       {/* the course chip already names the open course; only the overall share needs a label */}
       {p.overall && <span className="pm-label">{p.label}</span>}
+      {/* a pill filled as far as the learner has come */}
       <span className="pm-track" aria-hidden="true">
-        {MILESTONES.filter((m) => m < 100).map((m) => (
-          <span key={m} className={`pm-tick ${pct >= m ? 'past' : ''}`} style={{ left: `${m}%` }} />
-        ))}
         <span className="pm-fill" style={{ width: `${pct}%` }} />
         <span className="pm-point" style={{ left: `${pct}%` }}>
           {party !== null && (

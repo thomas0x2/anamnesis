@@ -6206,7 +6206,7 @@ svg.pace {
   border-style: dashed;
 }
 
-/* the break pie: cut from the progress pill's template (same track, same blue fill, same white split edge).
+/* the break pie: cut from the progress pill's template (same track, same blue fill).
    The wedge is the time studied since the last break (on a break: of the break). */
 .bp {
   flex: none;
@@ -6220,12 +6220,6 @@ svg.pace {
 }
 .bp-wedge {
   transition: opacity 0.3s ease;
-}
-.bp-edge {
-  stroke: #fff;
-  stroke-width: 2;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 3px rgba(91, 155, 255, 0.6));
 }
 /* the pie is the Start / Pause button; the glyph sits on top */
 .study-toggle.pie {
@@ -6306,12 +6300,12 @@ svg.pace {
 .pm-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 999px 0 0 999px;
+  border-radius: 999px;
   background: linear-gradient(90deg, #2f7bf0, #5b9bff);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-/* where the learner is: a bright edge that splits done from still to go */
+/* where the learner is: invisible, the milestone burst starts here */
 .pm-point {
   position: absolute;
   top: 50%;
@@ -6319,13 +6313,6 @@ svg.pace {
   height: 0;
   transform: translate(-50%, -50%);
   transition: left 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.pm-track.split .pm-point {
-  width: 2px;
-  height: 18px;
-  border-radius: 1px;
-  background: #fff;
-  box-shadow: 0 0 3px rgba(91, 155, 255, 0.6);
 }
 .pm-pct {
   position: relative;

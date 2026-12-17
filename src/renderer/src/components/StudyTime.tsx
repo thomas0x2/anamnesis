@@ -24,8 +24,7 @@ function useStudy(): { log: StudyLog; now: Date } {
 const mins = (m: number): string => `${Math.max(0, Math.round(m))} min`
 
 // ------------------------------------------------------------ top bar
-/** A pie cut from the same template as the progress pill: the same track, the same blue fill, and the same
- *  white edge where done meets still to go. The wedge is `f` (0 to 1) of the way round, from twelve o'clock. */
+/** A pie cut from the same template as the progress pill: the same track and the same blue fill. The wedge is `f` (0 to 1) of the way round, from twelve o'clock. */
 export function BreakPie({ f, size = 22 }: { f: number; size?: number }): ReactElement {
   const id = useId()
   const c = size / 2
@@ -34,7 +33,6 @@ export function BreakPie({ f, size = 22 }: { f: number; size?: number }): ReactE
   const a = k * 2 * Math.PI
   const x = c + r * Math.sin(a)
   const y = c - r * Math.cos(a)
-  const split = k > 0.003 && k < 0.997
   return (
     <svg className="bp" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <defs>
@@ -49,8 +47,6 @@ export function BreakPie({ f, size = 22 }: { f: number; size?: number }): ReactE
       ) : k > 0.003 ? (
         <path className="bp-wedge" fill={`url(#bp${id})`} d={`M ${c} ${c} L ${c} 0 A ${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x} ${y} Z`} />
       ) : null}
-      {/* the edge stops short of the centre, which holds the Start / Pause glyph */}
-      {split && <line className="bp-edge" x1={c + 0.5 * r * Math.sin(a)} y1={c - 0.5 * r * Math.cos(a)} x2={x} y2={y} />}
     </svg>
   )
 }

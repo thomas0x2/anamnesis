@@ -1,5 +1,5 @@
 // The progress meter in the top bar: how much of the open course is done (on Today and Plan, all
-// courses together), as a pill filled up to where the learner is, split there by a bright edge. It moves as
+// courses together), as a pill filled up to where the learner is. It moves as
 // soon as an answer, a checked solution or a logged set changes the course, shows the gain for a
 // moment, and celebrates the milestones in src/shared/progress.ts once each.
 import { courseProgress, milestoneLine, newMilestone, overallProgress, percent, milestoneAt, type Progress } from '@shared/progress'
@@ -147,8 +147,8 @@ export function ProgressMeter({ p }: { p: TopProgress }): ReactElement {
     >
       {/* the course chip already names the open course; only the overall share needs a label */}
       {p.overall && <span className="pm-label">{p.label}</span>}
-      {/* a pill split where the learner is: done on the left, still to go on the right */}
-      <span className={`pm-track ${pct > 0 && pct < 100 ? 'split' : ''}`} aria-hidden="true">
+      {/* a pill filled as far as the learner has come */}
+      <span className="pm-track" aria-hidden="true">
         <span className="pm-fill" style={{ width: `${pct}%` }} />
         <span className="pm-point" style={{ left: `${pct}%` }}>
           {party !== null && (
